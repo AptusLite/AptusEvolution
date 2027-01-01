@@ -73,6 +73,8 @@
                 <Label Content="{Binding State}" HorizontalAlignment="Center" Foreground="White"/>
                 <!-- How they live, judged by where their energy comes from -->
                 <TextBlock Text="{Binding Census}" HorizontalAlignment="Center" Foreground="White"/>
+                <!-- How many can see, and what they do about it -->
+                <TextBlock Text="{Binding Sight}" HorizontalAlignment="Center" Foreground="White" Margin="0,2,0,0"/>
                 <!-- The colour of each type of cell -->
                 <StackPanel x:Name="key" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,6"/>
             </StackPanel>

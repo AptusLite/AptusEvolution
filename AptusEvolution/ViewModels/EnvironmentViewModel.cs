@@ -347,7 +347,9 @@ namespace Evolution
                         if (hasExtinctionOccured || dt >= nextCensus)
                         {
                             nextCensus = dt.AddMilliseconds(CENSUS_MILLISECONDS);
-                            Census = new World.Census(SimulationEnvironment.Organisms).ToString();
+                            World.Census census = new World.Census(SimulationEnvironment.Organisms);
+                            Census = census.ToString();
+                            Sight = census.DescribeSight();
                         }
                     }
 
@@ -475,6 +477,20 @@ namespace Evolution
             set
             {
                 m_organismCount = value;
+                NotifyPropertyChanged();
+            }
+        }
+
+        private string m_sight = "";
+        public string Sight
+        {
+            get
+            {
+                return m_sight;
+            }
+            set
+            {
+                m_sight = value;
                 NotifyPropertyChanged();
             }
         }

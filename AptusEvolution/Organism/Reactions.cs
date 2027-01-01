@@ -34,6 +34,7 @@ namespace Evolution.Replicator
     {
         private const string SEEN = "LMTSHEF";      //the types of cell, in the order of CellType, and then food
         public const int FOOD = 6;
+        private static readonly string[] s_names = { "leaves", "mouths", "tails", "spikes", "shells", "eyes", "food" };     //in the order of SEEN
         private const char TOWARDS = '+';
         private const char AWAY = '-';
         private const int MAX_REACTIONS = 4;
@@ -101,6 +102,19 @@ namespace Evolution.Replicator
         public override string ToString()
         {
             return m_text;
+        }
+
+        /// <summary>
+        /// The reactions in words, such as  avoid spikes, then seek food
+        /// </summary>
+        public string Describe()
+        {
+            List<string> words = new List<string>();
+            foreach (Reaction reaction in m_reactions)
+            {
+                words.Add((reaction.IsTowards ? "seek " : "avoid ") + s_names[reaction.Seen]);
+            }
+            return String.Join(", then ", words);
         }
 
         private static Reaction RandomReaction()

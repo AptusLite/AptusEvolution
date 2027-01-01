@@ -33,14 +33,23 @@ namespace Evolution.World
         public int Species { get; }
         public string CommonestBody { get; } = "";
         public int CommonestPercent { get; }
+        public int Seeing { get; }      //those that can react to what they see, as they can move too
+        public Reactions CommonestReactions { get; }
 
         public Census(IReadOnlyCollection<Organism> organisms)
         {
             Dictionary<string, int> bodies = new Dictionary<string, int>();
+            Dictionary<string, (Reactions Reactions, int Count)> reactions = new Dictionary<string, (Reactions, int)>();
             foreach (Organism organism in organisms)
             {
                 m_waysOfLife[(int)organism.WayOfLife]++;
                 bodies[organism.GeneticCode.Body] = bodies.GetValueOrDefault(organism.GeneticCode.Body) + 1;
+                if (organism.CanSeeAndMove)
+                {
+                    Seeing++;
+                    Reactions own = organism.GeneticCode.Reactions;
+                    reactions[own.ToString()] = (own, reactions.GetValueOrDefault(own.ToString()).Count + 1);
+                }
             }
             Species = bodies.Count;
             if (Species > 0)
@@ -49,11 +58,23 @@ namespace Evolution.World
                 CommonestBody = commonest.Key;
                 CommonestPercent = 100 * commonest.Value / organisms.Count;
             }
+            if (Seeing > 0)
+            {
+                CommonestReactions = reactions.Values.MaxBy(reaction => reaction.Count).Reactions;
+            }
         }
 
         public int CountOf(WayOfLife wayOfLife)
         {
             return m_waysOfLife[(int)wayOfLife];
+        }
+
+        /// <summary>
+        /// How many can see, and what most of them do about it
+        /// </summary>
+        public string DescribeSight()
+        {
+            return Seeing == 0 ? "Seeing: 0" : $"Seeing: {Seeing}     Most common reaction: {CommonestReactions} ({CommonestReactions.Describe()})";
         }
 
         public override string ToString()
