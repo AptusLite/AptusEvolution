@@ -385,7 +385,7 @@ namespace Evolution
                             StepCount = SimulationEnvironment.CurrentStep;
                             World.Census census = new World.Census(SimulationEnvironment.Organisms);
                             Census = census.ToString();
-                            Sizes = census.DescribeSizes();
+                            Sizes = census.DescribeSizes() + "\n" + census.DescribeCare();
                             Sight = census.DescribeSight();
                             Plants = census.CountOf(WayOfLife.Plant);
                             Scavengers = census.CountOf(WayOfLife.Scavenger);

@@ -43,6 +43,12 @@ namespace Evolution.World
 
         public static int LifeSpan = 2500;               //steps, for a single cell
         public static double LongerLives = 0.5;          //larger bodies live longer, as in nature: here, by the square root of their size
+        public static double FirstCare = 0.5;            //energy given to each child, as a share of what its first cells cost
+        public static double CareChange = 0.3;           //the most that a child's own care can differ from its parent's, either way. 0 to keep them all the same
+        public static double KeptAfterBirth = 0.5;       //what a parent keeps for itself, as the same kind of share
+        public const double LEAST_CARE = 0.02;
+        public const double MOST_CARE = 20;
+
         public static int SeedDistance = 12;             //how far from its parent a child can start, in squares
         public static double WaterResistance = 1;        //for each square of a body's width, as it is the front that pushes the water aside
         public static double WeightResistance = 0.5;     //for each unit of weight

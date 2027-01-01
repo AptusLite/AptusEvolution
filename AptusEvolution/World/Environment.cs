@@ -523,8 +523,9 @@ namespace Evolution.World
                 if (code.Cells.Take(Rules.BirthCells).All(cell => Terrain.IsOpen(x + cell.X, y + cell.Y) && m_cellsAt[(y + cell.Y) * m_stride + x + cell.X] == null) &&
                     Terrain.IsClearBetween(parent.X, parent.Y, x, y)) //it cannot drift through rock
                 {
-                    parent.Spend(code.BirthCost + left / 2);
-                    Organism child = new Organism(parent, code, x, y, left / 2);
+                    double given = left * parent.Care / (parent.Care + Rules.KeptAfterBirth);
+                    parent.Spend(code.BirthCost + given);
+                    Organism child = new Organism(parent, code, x, y, given, CareOfChild(parent));
                     foreach (Cell cell in child.Cells)
                     {
                         PlaceCell(cell);
@@ -533,6 +534,18 @@ namespace Evolution.World
                 }
             }
             return null;
+        }
+
+        /// <summary>
+        /// Every child cares for its own young a little more or less than its parent did, as with height in people, so that care can evolve gradually
+        /// </summary>
+        private static double CareOfChild(Organism parent)
+        {
+            if (!AllowMutation || Rules.CareChange == 0)
+            {
+                return parent.Care;
+            }
+            return Math.Clamp(parent.Care * Math.Exp(Rules.CareChange * Chance.Next(-100, 101) / 100), Rules.LEAST_CARE, Rules.MOST_CARE);
         }
 
         /// <summary>

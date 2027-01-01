@@ -27,6 +27,8 @@ namespace Evolution.World
     public class Census
     {
         private const int LONGEST_BODY_SHOWN = 24;
+        private const int SMALL = 2;    //cells. These are born complete
+        private const int LARGE = 5;
 
         private readonly int[] m_waysOfLife = new int[Enum.GetValues<WayOfLife>().Length];
 
@@ -41,6 +43,12 @@ namespace Evolution.World
         public int Swimmers { get; }
         public int WithHead { get; }            //of the swimmers
         public int Symmetrical { get; }         //of the swimmers
+
+        /// <summary>
+        /// The average energy given to each child, in percent of what its first cells cost, or null if there are none of that size
+        /// </summary>
+        public double? CareInSmall { get; }
+        public double? CareInLarge { get; }
 
         public Census(IReadOnlyCollection<Organism> organisms)
         {
@@ -67,6 +75,8 @@ namespace Evolution.World
                     reactions[own.ToString()] = (own, reactions.GetValueOrDefault(own.ToString()).Count + 1);
                 }
             }
+            CareInSmall = AverageCare(organisms.Where(organism => organism.GeneticCode.Cells.Count <= SMALL));
+            CareInLarge = AverageCare(organisms.Where(organism => organism.GeneticCode.Cells.Count >= LARGE));
             AverageMoverSize = Swimmers == 0 ? 0 : (double)moverCells / Swimmers;
             Species = bodies.Count;
             if (Species > 0)
@@ -81,6 +91,11 @@ namespace Evolution.World
             }
         }
 
+        private static double? AverageCare(IEnumerable<Organism> organisms)
+        {
+            return organisms.Average(organism => (double?)(100 * organism.Care));
+        }
+
         public int CountOf(WayOfLife wayOfLife)
         {
             return m_waysOfLife[(int)wayOfLife];
@@ -93,6 +108,15 @@ namespace Evolution.World
         {
             return $"Largest alive: {LargestAlive} cells\nMost kinds of cell in a body: {MostKindsOfCell}\n" +
                 $"Swimmers: {Swimmers} (average {AverageMoverSize:F1} cells)\nWith a head: {WithHead}\nSymmetrical: {Symmetrical}";
+        }
+
+        /// <summary>
+        /// How much energy parents give their young, beyond what it costs to grow their first cells
+        /// </summary>
+        public string DescribeCare()
+        {
+            static string Describe(double? care) => care == null ? "none" : $"{care:F0}%";
+            return $"Extra given to each child:\n  by bodies of 1 to {SMALL} cells: {Describe(CareInSmall)}\n  by bodies of {LARGE} or more: {Describe(CareInLarge)}";
         }
 
         /// <summary>

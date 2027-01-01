@@ -25,7 +25,8 @@ It is governed by the following rules, and these rules only:
 	# A child is born with the first two cells of its code, and grows the rest as it can afford them
 	# The code also lists reactions, such as S-F+ : get away from spikes (S-), and if there are none, go to food (F+). They only matter to those that can see and move
 	# Every cell costs energy to grow and to keep alive. Large bodies need a little less for each cell, and live longer
-	# A fully grown organism replicates once it has twice the energy that a newborn costs to grow, and its child buds off and drifts a short way
+	# A fully grown organism replicates once it has enough energy to grow the first cells of a child, to give it some more to start with, and to live on itself. Then its child buds off and drifts a short way
+	# How much extra a parent gives its young can evolve. With more, each child has a better start, but there are fewer of them
 	# At first, 1 in 5 births has a mutation: one small change to the body, behaviour or reactions. This rate also evolves
 	# Wounded organisms can heal. A parent and its child do not harm each other
 	# Nothing can harm an organism more than twice its own size

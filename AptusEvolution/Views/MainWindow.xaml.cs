@@ -111,7 +111,7 @@ namespace Evolution
             string body = world.SelectedCellCount < cells && isAlive ? $"{world.SelectedCellCount} of its {cells} cells" : cells == 1 ? "1 cell" : $"{cells} cells";
             string state = isAlive ? $"{organism.Age:N0} steps old, with {organism.Energy:F1} energy" : "It has died";
             string sight = organism.CanSeeAndMove && organism.GeneticCode.Reactions.Count > 0 ? $"\nIt would {organism.GeneticCode.Reactions.Describe()}" : "";
-            cardText.Text = $"{body}, generation {organism.GenerationCount:N0}\n{state}\n{organism.Species.Alive:N0} alive with this body{sight}\nCode: {organism.GeneticCode.Body}";
+            cardText.Text = $"{body}, generation {organism.GenerationCount:N0}\n{state}\nGives each child about {organism.Care * organism.GeneticCode.BirthCost:F1} energy\n{organism.Species.Alive:N0} alive with this body{sight}\nCode: {organism.GeneticCode.Body}";
         }
 
         private void LetGo_Click(object sender, RoutedEventArgs e)

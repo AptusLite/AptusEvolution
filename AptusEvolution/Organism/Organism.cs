@@ -47,6 +47,12 @@ namespace Evolution.Replicator
 
         public double Energy { get; private set; }
         public int Age { get; private set; }
+
+        /// <summary>
+        /// How much energy it gives each child, as a share of what the child's first cells cost. With more, it has to wait longer before it can breed.
+        /// </summary>
+        public double Care { get; } = Rules.FirstCare;
+
         public double Upkeep { get; private set; }
         public double Speed { get; private set; }
 
@@ -100,7 +106,8 @@ namespace Evolution.Replicator
         /// <summary>
         /// Without a parent, this is one of the first organisms
         /// </summary>
-        public Organism(Organism parent, GeneticCode geneticCode, int x, int y, double energy)
+        /// <param name="care">if not given, the same as its parent's</param>
+        public Organism(Organism parent, GeneticCode geneticCode, int x, int y, double energy, double? care = null)
         {
             Parent = parent;
             GeneticCode = geneticCode;
@@ -109,6 +116,7 @@ namespace Evolution.Replicator
                 GenerationCount = parent.GenerationCount + 1;
                 MutationCount = parent.MutationCount + (geneticCode == parent.GeneticCode ? 0 : 1);
                 WayOfLife = parent.WayOfLife; //until it has had a meal of its own
+                Care = care ?? parent.Care;
             }
             X = x;
             Y = y;
@@ -464,13 +472,13 @@ namespace Evolution.Replicator
         }
 
         /// <summary>
-        /// It must be whole, and have twice what a newborn costs: once to grow its cells, and as much again to share with it
+        /// It must be whole, and have enough to grow the first cells of a child, to care for it, and to live on itself
         /// </summary>
         public bool CanReplicate
         {
             get
             {
-                return IsWhole && Energy >= GeneticCode.BirthCost * 2;
+                return IsWhole && Energy >= GeneticCode.BirthCost * (1 + Care + Rules.KeptAfterBirth);
             }
         }
 
