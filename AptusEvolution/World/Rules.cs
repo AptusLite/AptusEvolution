@@ -39,7 +39,8 @@ namespace Evolution.World
         public static int StepsBetweenFoodDrops = 100;
         public static int FoodSinksEvery = 6;            //steps for each row, so that the dark depths are fed by the life above. 0 for never
 
-        public static int LifeSpan = 2500;               //steps
+        public static int LifeSpan = 2500;               //steps, for a single cell
+        public static double LongerLives = 0.5;          //larger bodies live longer, as in nature: here, by the square root of their size
         public static int SeedDistance = 12;             //how far from its parent a child can start, in squares
         public const double MAX_SPEED = 2;               //squares a step. Cells reach one square, so at this speed nothing is skipped
         public const int MAX_CELLS = 64;

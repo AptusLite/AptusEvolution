@@ -51,6 +51,7 @@ namespace Evolution.Replicator
         public int X { get; private set; }
         public int Y { get; private set; }
 
+        private readonly double m_lifeSpan;
         private double m_distanceOwed;      //builds up each step, as most organisms move less than a square a step
         private int m_stepsSinceTurn;
         private int m_headingX;
@@ -85,6 +86,7 @@ namespace Evolution.Replicator
             X = x;
             Y = y;
             Energy = energy;
+            m_lifeSpan = Rules.LifeSpan * Math.Pow(geneticCode.Cells.Count, Rules.LongerLives);
             for (int index = 0; index < geneticCode.Cells.Count; index++)
             {
                 Cells.Add(GrowCell(index));
@@ -258,7 +260,7 @@ namespace Evolution.Replicator
         {
             get
             {
-                return Energy <= 0 || Age >= Rules.LifeSpan || Cells.Count == 0;
+                return Energy <= 0 || Age >= m_lifeSpan || Cells.Count == 0;
             }
         }
 
