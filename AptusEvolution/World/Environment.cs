@@ -19,6 +19,7 @@ using System;
 using System.Collections.Generic;
 using System.Configuration;
 using System.Linq;
+using System.Runtime.InteropServices;
 
 namespace Evolution.World
 {
@@ -70,7 +71,29 @@ namespace Evolution.World
         private readonly int[] m_reach;                 //a cell's own square, and the four beside it
         private readonly Cell[] m_cellsAt;              //the first cell in each square. Others follow by NextInSquare
         private readonly Food[] m_foodAt;
-        private readonly Cell[] m_topLeafInColumn;      //others follow by NextLeafBelow
+
+        //What might be in each square. Most squares hold nothing, and looking here first is much quicker, as this is small enough to stay close at hand
+        private readonly byte[] m_mayHold;
+        private const byte FOOD = 1;
+        private const byte CELL = 2;
+        private const byte LEAF = 4;
+        private readonly List<int> m_squaresUsed = new List<int>();     //by cells, in this step
+
+        //The cells that do something in this step, in the order of their organisms
+        private readonly List<Cell> m_spikes = new List<Cell>();
+        private readonly List<Cell> m_mouths = new List<Cell>();
+        private readonly List<LeafInColumn> m_leaves = new List<LeafInColumn>();
+        private readonly int[] m_topLeafInColumn;       //its place in the list of leaves, or NO_LEAF. Others follow by Below
+        private const int NO_LEAF = -1;
+
+        private struct LeafInColumn
+        {
+            public Cell Cell;
+            public int X;
+            public int Y;
+            public int Below;
+        }
+
         private readonly double[] m_lightAtRow;
         private readonly List<(int Across, int Down)> m_inSight = new List<(int, int)>();   //every square an eye can see, nearest first
 
@@ -98,7 +121,8 @@ namespace Evolution.World
             m_reach = new int[] { 0, -1, 1, -m_stride, m_stride };
             m_cellsAt = new Cell[m_stride * (Height + 1)];
             m_foodAt = new Food[m_cellsAt.Length];
-            m_topLeafInColumn = new Cell[m_stride];
+            m_mayHold = new byte[m_cellsAt.Length];
+            m_topLeafInColumn = new int[m_stride];
             m_lightAtRow = new double[Height];
             for (int y = 0; y < Height; y++)
             {
@@ -191,22 +215,44 @@ namespace Evolution.World
             int square = SquareOf(cell);
             cell.NextInSquare = m_cellsAt[square];
             m_cellsAt[square] = cell;
+            if (cell.NextInSquare == null)
+            {
+                m_squaresUsed.Add(square);
+            }
+            m_mayHold[square] |= cell.Type == CellType.Leaf ? (byte)(CELL | LEAF) : CELL;
         }
 
+        /// <summary>
+        /// Put every cell in its square, and sort out which of them have something to do
+        /// </summary>
         private void PlaceCells()
         {
+            m_spikes.Clear();
+            m_mouths.Clear();
+            m_leaves.Clear();
             foreach (Organism organism in m_organisms)
             {
-                foreach (Cell cell in organism.Cells)
+                foreach (Cell cell in CollectionsMarshal.AsSpan(organism.Cells))
                 {
                     PlaceCell(cell);
+                    switch (cell.Type)
+                    {
+                        case CellType.Leaf: m_leaves.Add(new LeafInColumn { Cell = cell, X = cell.X, Y = cell.Y }); break;
+                        case CellType.Mouth: m_mouths.Add(cell); break;
+                        case CellType.Spike: m_spikes.Add(cell); break;
+                    }
                 }
             }
         }
 
         private void ClearCells()
         {
-            Array.Clear(m_cellsAt, 0, m_cellsAt.Length);
+            foreach (int square in m_squaresUsed)
+            {
+                m_cellsAt[square] = null;
+                m_mayHold[square] &= FOOD;
+            }
+            m_squaresUsed.Clear();
         }
 
         /// <summary>
@@ -214,39 +260,34 @@ namespace Evolution.World
         /// </summary>
         private void ShineLight()
         {
-            Array.Clear(m_topLeafInColumn, 0, m_topLeafInColumn.Length);
-            foreach (Organism organism in m_organisms)
+            Array.Fill(m_topLeafInColumn, NO_LEAF);
+            Span<LeafInColumn> leaves = CollectionsMarshal.AsSpan(m_leaves);
+            for (int i = 0; i < leaves.Length; i++)
             {
-                foreach (Cell cell in organism.Cells)
+                ref LeafInColumn leaf = ref leaves[i];
+                int above = NO_LEAF;
+                int below = m_topLeafInColumn[leaf.X];
+                while (below != NO_LEAF && leaves[below].Y <= leaf.Y)
                 {
-                    if (cell.Type != CellType.Leaf)
-                    {
-                        continue;
-                    }
-                    Cell above = null;
-                    Cell below = m_topLeafInColumn[cell.X];
-                    while (below != null && below.Y <= cell.Y)
-                    {
-                        above = below;
-                        below = below.NextLeafBelow;
-                    }
-                    cell.NextLeafBelow = below;
-                    if (above == null)
-                    {
-                        m_topLeafInColumn[cell.X] = cell;
-                    }
-                    else
-                    {
-                        above.NextLeafBelow = cell;
-                    }
+                    above = below;
+                    below = leaves[below].Below;
+                }
+                leaf.Below = below;
+                if (above == NO_LEAF)
+                {
+                    m_topLeafInColumn[leaf.X] = i;
+                }
+                else
+                {
+                    leaves[above].Below = i;
                 }
             }
-            foreach (Cell top in m_topLeafInColumn)
+            foreach (int top in m_topLeafInColumn)
             {
                 double unshaded = 1;
-                for (Cell leaf = top; leaf != null && Terrain.IsLit(leaf.X, leaf.Y); leaf = leaf.NextLeafBelow)
+                for (int i = top; i != NO_LEAF && Terrain.IsLit(leaves[i].X, leaves[i].Y); i = leaves[i].Below)
                 {
-                    leaf.Owner.Gain(m_lightAtRow[leaf.Y] * unshaded * Rules.LeafShare, WayOfLife.Plant);
+                    leaves[i].Cell.Owner.Gain(m_lightAtRow[leaves[i].Y] * unshaded * Rules.LeafShare, WayOfLife.Plant);
                     unshaded *= 1 - Rules.LeafShare;
                 }
             }
@@ -266,26 +307,19 @@ namespace Evolution.World
         private void UseSpikes()
         {
             m_spiked.Clear();
-            foreach (Organism organism in m_organisms)
+            foreach (Cell spike in m_spikes)
             {
-                foreach (Cell spike in organism.Cells)
+                int square = SquareOf(spike);
+                foreach (int offset in m_reach)
                 {
-                    if (spike.Type != CellType.Spike)
+                    for (Cell cell = m_cellsAt[square + offset]; cell != null; cell = cell.NextInSquare)
                     {
-                        continue;
-                    }
-                    int square = SquareOf(spike);
-                    foreach (int offset in m_reach)
-                    {
-                        for (Cell cell = m_cellsAt[square + offset]; cell != null; cell = cell.NextInSquare)
+                        if (cell.Type == CellType.Shell || cell.IsDestroyed || !CanHarm(spike.Owner, cell.Owner))
                         {
-                            if (cell.Type == CellType.Shell || cell.IsDestroyed || !CanHarm(organism, cell.Owner))
-                            {
-                                continue;
-                            }
-                            cell.IsDestroyed = true;
-                            m_spiked.Add((cell, spike));
+                            continue;
                         }
+                        cell.IsDestroyed = true;
+                        m_spiked.Add((cell, spike));
                     }
                 }
             }
@@ -324,19 +358,16 @@ namespace Evolution.World
         /// </summary>
         private void UseMouths()
         {
-            foreach (Organism organism in m_organisms)
+            foreach (Cell mouth in m_mouths)
             {
-                foreach (Cell mouth in organism.Cells)
+                if (!mouth.IsDestroyed && mouth.DigestingUntil <= CurrentStep)
                 {
-                    if (mouth.Type == CellType.Mouth && mouth.DigestingUntil <= CurrentStep)
+                    double energy = EatFood(mouth);
+                    if (energy == 0)
                     {
-                        double energy = EatFood(mouth);
-                        if (energy == 0)
-                        {
-                            energy = BiteLeaf(mouth);
-                        }
-                        Digest(mouth, energy);
+                        energy = BiteLeaf(mouth);
                     }
+                    Digest(mouth, energy);
                 }
             }
         }
@@ -349,9 +380,9 @@ namespace Evolution.World
             int square = SquareOf(mouth);
             foreach (int offset in m_reach)
             {
-                Food food = m_foodAt[square + offset];
-                if (food != null)
+                if ((m_mayHold[square + offset] & FOOD) != 0)
                 {
+                    Food food = m_foodAt[square + offset];
                     WayOfLife from = food.DestroyedBy != mouth.Owner ? WayOfLife.Scavenger : food.WasLeaf ? WayOfLife.Grazer : WayOfLife.Hunter;
                     mouth.Owner.Gain(food.Energy, from);
                     RemoveFood(food);
@@ -366,6 +397,10 @@ namespace Evolution.World
             int square = SquareOf(mouth);
             foreach (int offset in m_reach)
             {
+                if ((m_mayHold[square + offset] & LEAF) == 0)
+                {
+                    continue;
+                }
                 for (Cell cell = m_cellsAt[square + offset]; cell != null; cell = cell.NextInSquare)
                 {
                     if (cell.Type == CellType.Leaf && !cell.IsDestroyed && CanHarm(mouth.Owner, cell.Owner))
@@ -407,7 +442,7 @@ namespace Evolution.World
                     continue;
                 }
                 int square = y * m_stride + x;
-                if (m_foodAt[square] == null && m_cellsAt[square] == null)
+                if (m_mayHold[square] == 0)
                 {
                     continue;
                 }
@@ -520,7 +555,7 @@ namespace Evolution.World
             {
                 int x = parent.X + Chance.Next(-Rules.SeedDistance, Rules.SeedDistance + 1);
                 int y = parent.Y + Chance.Next(-Rules.SeedDistance, Rules.SeedDistance + 1);
-                if (code.Cells.Take(Rules.BirthCells).All(cell => Terrain.IsOpen(x + cell.X, y + cell.Y) && m_cellsAt[(y + cell.Y) * m_stride + x + cell.X] == null) &&
+                if (HasRoomForChild(code, x, y) &&
                     Terrain.IsClearBetween(parent.X, parent.Y, x, y)) //it cannot drift through rock
                 {
                     double given = left * parent.Care / (parent.Care + Rules.KeptAfterBirth);
@@ -534,6 +569,19 @@ namespace Evolution.World
                 }
             }
             return null;
+        }
+
+        private bool HasRoomForChild(GeneticCode code, int x, int y)
+        {
+            for (int i = 0; i < code.Cells.Count && i < Rules.BirthCells; i++)
+            {
+                GeneticCode.GrownCell cell = code.Cells[i];
+                if (!Terrain.IsOpen(x + cell.X, y + cell.Y) || (m_mayHold[(y + cell.Y) * m_stride + x + cell.X] & CELL) != 0)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         /// <summary>
@@ -588,6 +636,7 @@ namespace Evolution.World
                 return false;
             }
             m_foodAt[square] = food;
+            m_mayHold[square] |= FOOD;
             m_foods.Add(food);
             m_foodByExpiry.Enqueue(food, CurrentStep + Food.FoodExpirySteps);
             FoodCount++;
@@ -606,7 +655,9 @@ namespace Evolution.World
                 if (Terrain.IsOpen(food.X, food.Y + 1) && m_foodAt[square + m_stride] == null)
                 {
                     m_foodAt[square] = null;
+                    m_mayHold[square] &= unchecked((byte)~FOOD);
                     m_foodAt[square + m_stride] = food;
+                    m_mayHold[square + m_stride] |= FOOD;
                     food.Y++;
                 }
             }
@@ -617,7 +668,9 @@ namespace Evolution.World
             if (!food.IsGone)
             {
                 food.IsGone = true;
-                m_foodAt[food.Y * m_stride + food.X] = null;
+                int square = food.Y * m_stride + food.X;
+                m_foodAt[square] = null;
+                m_mayHold[square] &= unchecked((byte)~FOOD);
                 FoodCount--;
             }
         }

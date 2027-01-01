@@ -87,6 +87,8 @@ namespace Evolution.Replicator
         private int m_facing;
         private bool m_isReacting;
 
+        private int m_nextToGrow;   //the first cell of the genetic code that it does not have
+
         //How far a turning body can be moved to fit beside rock, trying the smallest first
         private static readonly (int Across, int Down)[] s_nudges = { (0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (2, 0), (-2, 0), (0, 2), (0, -2), (3, 0), (-3, 0), (0, 3), (0, -3) };
 
@@ -159,6 +161,11 @@ namespace Evolution.Replicator
             if (Cells.Count > 0)
             {
                 Upkeep *= Math.Pow(Cells.Count, -Rules.SizeSaving);
+            }
+            m_nextToGrow = 0;
+            while (HasCell(m_nextToGrow))
+            {
+                m_nextToGrow++;
             }
             Speed = 0;
             m_turnEachSquare = 0;
@@ -429,7 +436,7 @@ namespace Evolution.Replicator
         {
             get
             {
-                return Cells.Count == GeneticCode.Cells.Count;
+                return Cells.Count == GeneticCode.CellCount;
             }
         }
 
@@ -438,14 +445,19 @@ namespace Evolution.Replicator
         /// </summary>
         public Cell NextCellToGrow()
         {
-            for (int index = 0; index < GeneticCode.Cells.Count; index++)
+            return m_nextToGrow < GeneticCode.CellCount && Energy >= Rules.GrowCost[(int)GeneticCode.Cells[m_nextToGrow].Type] * 2 ? GrowCell(m_nextToGrow) : null;
+        }
+
+        private bool HasCell(int index)
+        {
+            foreach (Cell cell in Cells)
             {
-                if (!Cells.Exists(cell => cell.Index == index))
+                if (cell.Index == index)
                 {
-                    return Energy >= Rules.GrowCost[(int)GeneticCode.Cells[index].Type] * 2 ? GrowCell(index) : null;
+                    return true;
                 }
             }
-            return null;
+            return false;
         }
 
         public void Grow(Cell cell)

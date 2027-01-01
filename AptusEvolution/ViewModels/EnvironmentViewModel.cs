@@ -33,7 +33,7 @@ namespace Evolution
 {
     public class EnvironmentViewModel : INotifyPropertyChanged
     {
-        public enum STATE { RESET, RUNNING, PAUSED, EXTINCT, FASTFORWARD};
+        public enum STATE { RESET, RUNNING, PAUSED, EXTINCT, FASTFORWARD, JUMPING};
 
         private Task m_run = Task.CompletedTask;
 
@@ -217,10 +217,101 @@ namespace Evolution
             EnableDisableBtnsBasedOnState(State);
         }
 
+        private volatile Jump m_jump;
+        private long m_jumpSteps;
+        private volatile bool m_isJumpStopped;
+
+        /// <summary>
+        /// The jump that is under way, or the last one until it is closed, or null
+        /// </summary>
+        public Jump Jump
+        {
+            get
+            {
+                return m_jump;
+            }
+        }
+
+        /// <summary>
+        /// Go many steps ahead as fast as possible, without drawing anything
+        /// </summary>
+        public void JumpAhead(long steps)
+        {
+            lock (m_lockStateObject)
+            {
+                if (SimulationState != STATE.RUNNING && SimulationState != STATE.FASTFORWARD)
+                {
+                    return;
+                }
+                m_jump = null;
+                m_jumpSteps = steps;
+                m_isJumpStopped = false;
+                SimulationState = STATE.JUMPING;
+            }
+            NotifyPropertyChanged(nameof(State));
+            ShowDisplay = false;
+            FastForwardContent = "Fast forward";
+            StopTheme();
+            EnableDisableBtnsBasedOnState(STATE.JUMPING);
+        }
+
+        /// <summary>
+        /// End the jump early, and stay in the world as it is by then
+        /// </summary>
+        public void StopJump()
+        {
+            m_isJumpStopped = true;
+        }
+
+        /// <summary>
+        /// Forget the last jump. One that is still under way carries on.
+        /// </summary>
+        public void CloseJump()
+        {
+            if (m_jump?.IsOver == true)
+            {
+                m_jump = null;
+            }
+        }
+
+        /// <summary>
+        /// The world's own thread calls this after each step of a jump
+        /// </summary>
+        private void ContinueJump(World.Environment environment)
+        {
+            Jump jump;
+            lock (m_lockStateObject)
+            {
+                if (SimulationState != STATE.JUMPING) //a new world may have just been asked for
+                {
+                    return;
+                }
+                jump = m_jump ??= new Jump(environment, m_jumpSteps);
+            }
+            if (!jump.HasArrived(environment) && !m_isJumpStopped)
+            {
+                return;
+            }
+            jump.Finish(environment);
+            lock (m_lockStateObject)
+            {
+                if (SimulationState != STATE.JUMPING)
+                {
+                    return;
+                }
+                SimulationState = STATE.RUNNING;
+            }
+            NotifyPropertyChanged(nameof(State));
+            ShowDisplay = true;
+            PlayTheme();
+            EnableDisableBtnsBasedOnState(STATE.RUNNING);
+        }
+
         private void Reset()
         {
             PauseContent = "Pause";
             State = STATE.RESET;
+            m_jump = null;
             IsExtinct = false;
             EnableDisableBtnsBasedOnState(State);
             StopTheme();
@@ -279,6 +370,13 @@ namespace Evolution
                         //just start
                         StartEnabled = true;
                         FastForwardEnabled = PauseEnabled = ResetEnabled = false;
+                        break;
+                    }
+                case STATE.JUMPING:
+                    {
+                        //just reset. The jump has its own button to stop it
+                        ResetEnabled = true;
+                        StartEnabled = FastForwardEnabled = PauseEnabled = false;
                         break;
                     }
                 case STATE.FASTFORWARD:
@@ -353,7 +451,7 @@ namespace Evolution
                     lock (m_lockStateObject)
                     {
                         isPaused = State == STATE.PAUSED;
-                        ContinueSimulation = isPaused || State == STATE.RUNNING || State == STATE.FASTFORWARD;
+                        ContinueSimulation = isPaused || State == STATE.RUNNING || State == STATE.FASTFORWARD || State == STATE.JUMPING;
                     }
                     if (isPaused)
                     {
@@ -370,11 +468,19 @@ namespace Evolution
 
                     bool hasExtinctionOccured = SimulationEnvironment.OrganismCount == 0;
 
+                    if (State == STATE.JUMPING && !hasExtinctionOccured)
+                    {
+                        ContinueJump(SimulationEnvironment);
+                    }
+
                     //In fast forward, only tell the window about it now and then, as that takes longer than the step itself
                     if (ShowDisplay || hasExtinctionOccured || dt >= nextUpdate)
                     {
                         nextUpdate = dt.AddMilliseconds(FAST_FORWARD_UPDATE_MILLISECONDS);
-                        Pictures.Show(SimulationEnvironment);
+                        if (State != STATE.JUMPING || hasExtinctionOccured)
+                        {
+                            Pictures.Show(SimulationEnvironment);
+                        }
                         if (hasExtinctionOccured || dt >= nextCensus)
                         {
                             nextCensus = dt.AddMilliseconds(CENSUS_MILLISECONDS);
@@ -467,6 +573,7 @@ namespace Evolution
         private void SetExtinct()
         {
             State = STATE.EXTINCT;
+            m_jump = null; //there is nothing left to compare
             ShowDisplay = true;
             FastForwardContent = "Fast forward";
             IsExtinct = true;
@@ -931,6 +1038,17 @@ namespace Evolution
                     m_pauseEnabled = value;
                     NotifyPropertyChanged();
                 }
+            }
+        }
+
+        /// <summary>
+        /// Whether a jump could begin now
+        /// </summary>
+        public bool JumpEnabled
+        {
+            get
+            {
+                return State == STATE.RUNNING || State == STATE.FASTFORWARD;
             }
         }
 

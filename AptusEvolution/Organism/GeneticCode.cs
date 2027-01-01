@@ -121,6 +121,8 @@ namespace Evolution.Replicator
         /// </summary>
         public IReadOnlyList<GrownCell> Cells { get; }
 
+        public int CellCount { get; }   //the same as Cells.Count, but quicker, as every organism asks at every step
+
         /// <summary>
         /// The energy it takes to grow the whole body
         /// </summary>
@@ -139,6 +141,7 @@ namespace Evolution.Replicator
             MutationPercent = mutationPercent;
             Reactions = reactions;
             Cells = Grow(ReadSections(body));
+            CellCount = Cells.Count;
             GrowCost = CostOf(Cells);
             BirthCost = CostOf(Cells.Take(Rules.BirthCells));
         }

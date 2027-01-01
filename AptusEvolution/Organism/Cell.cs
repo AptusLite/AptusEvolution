@@ -30,9 +30,8 @@ namespace Evolution.Replicator
         public bool IsDestroyed;
         public long DigestingUntil;     //the step at which a mouth can next eat
 
-        //Used by the environment to find the cells in a square, and the leaves in a column
+        //Used by the environment to find the cells in a square
         internal Cell NextInSquare;
-        internal Cell NextLeafBelow;
 
         public Cell(Organism owner, int index, CellType type, int x, int y)
         {

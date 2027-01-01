@@ -36,6 +36,8 @@ Nothing in the program describes a plant, a scavenger, a grazer or a hunter, tel
 
 The water on screen is as bright as the light that really reaches it, so you can see the shade below the leaves. Zoom with the mouse wheel, and drag to move. Click an organism to follow it.
 
+To see far into the future, press Jump ahead. Nothing is drawn on the way, and at the end you can see what has changed.
+
 To see how they came to be, open Tree of Life. Each line is a species, and each branch is the mutation that began it. Click a line to light up its ancestors, back to the first leaf.
 
 Those are the rules, everything is governed by them. Their numbers are in AptusEvolution/World/Rules.cs and App.config, if you would like to experiment.

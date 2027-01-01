@@ -44,6 +44,8 @@ namespace Evolution
             m_simulator = (EnvironmentViewModel)DataContext;
             world.Pictures = m_simulator.Pictures;
             world.SelectionChanged += ShowCard;
+            jump.Simulator = m_simulator;
+            jump.TreeWanted += ShowTree;
             this.sliderFoodExpiry.Value = Convert.ToInt16(ConfigurationManager.AppSettings["FoodExpiryTimeSeconds"]);
             this.sliderFoodRate.Value = Convert.ToInt16(ConfigurationManager.AppSettings["FoodRatePerStep"]);
             this.txtFoodAmtAtStart.Text = Convert.ToString(ConfigurationManager.AppSettings["FoodAmtWhenRun"]);
@@ -87,7 +89,20 @@ namespace Evolution
         {
             whole.Visibility = world.IsWhole ? Visibility.Collapsed : Visibility.Visible;
             hint.Visibility = m_simulator.State == EnvironmentViewModel.STATE.RESET ? Visibility.Visible : Visibility.Collapsed;
+            jumpAhead.IsEnabled = m_simulator.JumpEnabled;
+            jump.Refresh();
+            bool isJumping = m_simulator.State == EnvironmentViewModel.STATE.JUMPING;
+            world.Visibility = zoom.Visibility = isJumping ? Visibility.Hidden : Visibility.Visible; //it only draws while it can be seen
             ShowCard();
+            if (isJumping)
+            {
+                card.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void JumpAhead_Click(object sender, RoutedEventArgs e)
+        {
+            jump.Choose();
         }
 
         /// <summary>
@@ -138,6 +153,11 @@ namespace Evolution
         }
 
         private void TreeOfLife_Click(object sender, RoutedEventArgs e)
+        {
+            ShowTree();
+        }
+
+        private void ShowTree()
         {
             if (m_treeViewer == null)
             {

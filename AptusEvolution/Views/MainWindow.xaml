@@ -34,7 +34,7 @@
             <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Raised}" BorderThickness="1" CornerRadius="12" Padding="24,18" HorizontalAlignment="Center" VerticalAlignment="Center"
                     Visibility="{Binding IsExtinct, Converter={StaticResource ShowIf}}">
                 <StackPanel>
-                    <TextBlock Text="Life has died out" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                    <TextBlock FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center">Life died out after <Run Text="{Binding StepCount, Mode=OneWay, StringFormat={}{0:N0}}"/> steps</TextBlock>
                     <TextBlock Text="You can see how the last organism to die came to be." Foreground="{StaticResource Quiet}" Margin="0,6,0,14" HorizontalAlignment="Center"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <Button Content="Show its history" Style="{StaticResource MainButton}" Command="{Binding OrganismViewerCommand}"/>
@@ -109,6 +109,8 @@
                 </ScrollViewer>
             </Border>
 
+            <local:JumpPanel x:Name="jump"/>
+
             <!-- The organism that was clicked -->
             <Border x:Name="card" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16" Width="250" Background="{StaticResource Panel}" BorderBrush="{StaticResource Raised}" BorderThickness="1" CornerRadius="12" Padding="14" Visibility="Collapsed">
                 <StackPanel>
@@ -123,7 +125,7 @@
                 </StackPanel>
             </Border>
 
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,8,14">
+            <StackPanel x:Name="zoom" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,8,14">
                 <Button x:Name="whole" Content="Whole world" Click="Whole_Click" Visibility="Collapsed"/>
                 <Button Content="−" ToolTip="Zoom out (or use the mouse wheel)" Style="{StaticResource RoundButton}" Click="ZoomOut_Click"/>
                 <Button Content="+" ToolTip="Zoom in (or use the mouse wheel)" Style="{StaticResource RoundButton}" Click="ZoomIn_Click"/>
@@ -136,6 +138,7 @@
                 <Button Content="Start" Style="{StaticResource MainButton}" Command="{Binding StartSimulatorCommand}" Visibility="{Binding StartEnabled, Converter={StaticResource ShowIf}}"/>
                 <Button Content="{Binding PauseContent}" Command="{Binding PauseSimulatorCommand}" IsEnabled="{Binding PauseEnabled}"/>
                 <Button Content="{Binding FastForwardContent}" Command="{Binding FastForwardSimulatorCommand}" IsEnabled="{Binding FastForwardEnabled}"/>
+                <Button x:Name="jumpAhead" Content="Jump ahead" Click="JumpAhead_Click" ToolTip="Go up to a million steps ahead, without drawing them"/>
                 <Button Content="New world" Command="{Binding NewWorldCommand}" IsEnabled="{Binding ResetEnabled}" ToolTip="Ends this world, and begins another"/>
             </StackPanel>
             <!-- Judged by where their energy really comes from -->
