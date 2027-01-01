@@ -349,6 +349,7 @@ namespace Evolution
                             nextCensus = dt.AddMilliseconds(CENSUS_MILLISECONDS);
                             World.Census census = new World.Census(SimulationEnvironment.Organisms);
                             Census = census.ToString();
+                            Sizes = census.DescribeSizes();
                             Sight = census.DescribeSight();
                         }
                     }
@@ -491,6 +492,20 @@ namespace Evolution
             set
             {
                 m_sight = value;
+                NotifyPropertyChanged();
+            }
+        }
+
+        private string m_sizes = "";
+        public string Sizes
+        {
+            get
+            {
+                return m_sizes;
+            }
+            set
+            {
+                m_sizes = value;
                 NotifyPropertyChanged();
             }
         }

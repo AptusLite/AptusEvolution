@@ -35,14 +35,24 @@ namespace Evolution.World
         public int CommonestPercent { get; }
         public int Seeing { get; }      //those that can react to what they see, as they can move too
         public Reactions CommonestReactions { get; }
+        public int LargestAlive { get; }
+        public double AverageMoverSize { get; } //cells. The average of everything says little, as single leaves outnumber all else
 
         public Census(IReadOnlyCollection<Organism> organisms)
         {
             Dictionary<string, int> bodies = new Dictionary<string, int>();
             Dictionary<string, (Reactions Reactions, int Count)> reactions = new Dictionary<string, (Reactions, int)>();
+            int movers = 0;
+            int moverCells = 0;
             foreach (Organism organism in organisms)
             {
                 m_waysOfLife[(int)organism.WayOfLife]++;
+                LargestAlive = Math.Max(LargestAlive, organism.Cells.Count);
+                if (organism.Speed > 0)
+                {
+                    movers++;
+                    moverCells += organism.Cells.Count;
+                }
                 bodies[organism.GeneticCode.Body] = bodies.GetValueOrDefault(organism.GeneticCode.Body) + 1;
                 if (organism.CanSeeAndMove)
                 {
@@ -51,6 +61,7 @@ namespace Evolution.World
                     reactions[own.ToString()] = (own, reactions.GetValueOrDefault(own.ToString()).Count + 1);
                 }
             }
+            AverageMoverSize = movers == 0 ? 0 : (double)moverCells / movers;
             Species = bodies.Count;
             if (Species > 0)
             {
@@ -67,6 +78,14 @@ namespace Evolution.World
         public int CountOf(WayOfLife wayOfLife)
         {
             return m_waysOfLife[(int)wayOfLife];
+        }
+
+        /// <summary>
+        /// How large bodies are at this moment, counting only the cells they have grown so far
+        /// </summary>
+        public string DescribeSizes()
+        {
+            return $"Largest alive: {LargestAlive} cells     Average size of those that move: {AverageMoverSize:F1} cells";
         }
 
         /// <summary>
