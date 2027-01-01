@@ -156,11 +156,11 @@ namespace Evolution
                 line.Add(ancestor);
             }
             line.Reverse();
-            ancestryText.Text = line.Count == 1 ? "This is where it all began" : $"How it came to be, one change of body at a time ({line.Count - 1:N0} in all" +
+            ancestryText.Text = line.Count == 1 ? "This is where it all began" : $"How it came to be, one change of body at a time. New cells are outlined, and lost ones are hollow ({line.Count - 1:N0} changes" +
                 (line.Count > MOST_ANCESTORS ? $", the last {MOST_ANCESTORS} shown):" : "):");
             foreach (Species ancestor in line.TakeLast(MOST_ANCESTORS))
             {
-                ancestry.Children.Add(new BodyPicture { Code = ancestor.GeneticCode, Width = ANCESTOR_WIDTH, ToolTip = $"Step {ancestor.FirstStep:N0}:  {ancestor.GeneticCode.Body}" });
+                ancestry.Children.Add(new BodyPicture { Before = ancestor.Parent?.GeneticCode, Code = ancestor.GeneticCode, Width = ANCESTOR_WIDTH, ToolTip = $"Step {ancestor.FirstStep:N0}:  {ancestor.GeneticCode.Body}" });
             }
             ancestryScroll.ScrollToRightEnd();
         }

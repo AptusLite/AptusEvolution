@@ -37,21 +37,27 @@ namespace Evolution.World
         public Reactions CommonestReactions { get; }
         public int LargestAlive { get; }
         public double AverageMoverSize { get; } //cells. The average of everything says little, as single leaves outnumber all else
+        public int MostKindsOfCell { get; }     //in any one body
+        public int Swimmers { get; }
+        public int WithHead { get; }            //of the swimmers
+        public int Symmetrical { get; }         //of the swimmers
 
         public Census(IReadOnlyCollection<Organism> organisms)
         {
             Dictionary<string, int> bodies = new Dictionary<string, int>();
             Dictionary<string, (Reactions Reactions, int Count)> reactions = new Dictionary<string, (Reactions, int)>();
-            int movers = 0;
             int moverCells = 0;
             foreach (Organism organism in organisms)
             {
                 m_waysOfLife[(int)organism.WayOfLife]++;
                 LargestAlive = Math.Max(LargestAlive, organism.Cells.Count);
+                MostKindsOfCell = Math.Max(MostKindsOfCell, organism.GeneticCode.KindsOfCell);
                 if (organism.Speed > 0)
                 {
-                    movers++;
+                    Swimmers++;
                     moverCells += organism.Cells.Count;
+                    WithHead += organism.GeneticCode.HasHead ? 1 : 0;
+                    Symmetrical += organism.GeneticCode.IsSymmetrical ? 1 : 0;
                 }
                 bodies[organism.GeneticCode.Body] = bodies.GetValueOrDefault(organism.GeneticCode.Body) + 1;
                 if (organism.CanSeeAndMove)
@@ -61,7 +67,7 @@ namespace Evolution.World
                     reactions[own.ToString()] = (own, reactions.GetValueOrDefault(own.ToString()).Count + 1);
                 }
             }
-            AverageMoverSize = movers == 0 ? 0 : (double)moverCells / movers;
+            AverageMoverSize = Swimmers == 0 ? 0 : (double)moverCells / Swimmers;
             Species = bodies.Count;
             if (Species > 0)
             {
@@ -81,11 +87,12 @@ namespace Evolution.World
         }
 
         /// <summary>
-        /// How large bodies are at this moment, counting only the cells they have grown so far
+        /// How large and complex bodies are at this moment, and what shape the swimmers are. Sizes count only the cells grown so far.
         /// </summary>
         public string DescribeSizes()
         {
-            return $"Largest alive: {LargestAlive} cells     Average size of those that move: {AverageMoverSize:F1} cells";
+            return $"Largest alive: {LargestAlive} cells     Most kinds of cell in a body: {MostKindsOfCell}     " +
+                $"Swimmers: {Swimmers} (average {AverageMoverSize:F1} cells)     With a head: {WithHead}     Symmetrical: {Symmetrical}";
         }
 
         /// <summary>
