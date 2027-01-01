@@ -33,6 +33,11 @@ namespace Evolution.World
         public static int DefaultFoodAmtAtStart { get; set; } = Convert.ToInt16(ConfigurationManager.AppSettings["FoodAmtWhenRun"]);
         public static bool AllowMutation { get; set; } = Convert.ToBoolean(ConfigurationManager.AppSettings["MutationAllowed"]);
 
+        /// <summary>
+        /// Whether the next world will have rock in it, or only open water
+        /// </summary>
+        public static bool HasRock { get; set; } = Convert.ToBoolean(ConfigurationManager.AppSettings["RockInWorld"] ?? "true");
+
         //Life begins as a single leaf. It would wander if it had a tail, so that growing one is useful straight away
         public static string FirstLife { get; set; } = "L";
         private const int FIRST_TURN_STEPS = 120;
@@ -57,6 +62,8 @@ namespace Evolution.World
         //Cells and food can be in rows and columns from 1 to one less than these
         public int Width { get; }
         public int Height { get; }
+
+        public Terrain Terrain { get; }
 
         //The world as squares. The arrays have a spare row and column at each edge, so that every neighbour of a cell exists
         private readonly int m_stride;
@@ -87,6 +94,7 @@ namespace Evolution.World
             Width = Math.Max(MIN_WORLD_SIZE, s_worldWidth);
             Height = Math.Max(MIN_WORLD_SIZE, s_worldHeight);
             m_stride = Width + 1;
+            Terrain = new Terrain(Width, Height, HasRock, seed);
             m_reach = new int[] { 0, -1, 1, -m_stride, m_stride };
             m_cellsAt = new Cell[m_stride * (Height + 1)];
             m_foodAt = new Food[m_cellsAt.Length];
@@ -115,8 +123,14 @@ namespace Evolution.World
             GeneticCode code = new GeneticCode(FirstLife, Movement.RANDOM, FIRST_TURN_STEPS, FirstMutationPercent, new Reactions(FirstReactions));
             for (int i = 0; i < DefaultOrganismAmtAtStart; i++)
             {
-                //Near the surface, where there is light
-                AddOrganism(new Organism(null, code, Chance.Next(1, Width), Chance.Next(1, Height / 4), code.GrowCost));
+                int x, y;
+                do //near the surface, where there is light
+                {
+                    x = Chance.Next(1, Width);
+                    y = Chance.Next(1, Height / 4);
+                }
+                while (!Terrain.IsOpen(x, y) || !Terrain.IsLit(x, y));
+                AddOrganism(new Organism(null, code, x, y, code.GrowCost));
             }
             for (int i = 0; i < DefaultFoodAmtAtStart; i++)
             {
@@ -152,7 +166,7 @@ namespace Evolution.World
 
             foreach (Organism organism in m_organisms)
             {
-                organism.Move(Width, Height);
+                organism.Move(Terrain);
             }
             PlaceCells();
             ShineLight();
@@ -170,11 +184,6 @@ namespace Evolution.World
         private int SquareOf(Cell cell)
         {
             return cell.Y * m_stride + cell.X;
-        }
-
-        private bool IsInWorld(int x, int y)
-        {
-            return x > 0 && y > 0 && x < Width && y < Height;
         }
 
         private void PlaceCell(Cell cell)
@@ -235,7 +244,7 @@ namespace Evolution.World
             foreach (Cell top in m_topLeafInColumn)
             {
                 double unshaded = 1;
-                for (Cell leaf = top; leaf != null; leaf = leaf.NextLeafBelow)
+                for (Cell leaf = top; leaf != null && Terrain.IsLit(leaf.X, leaf.Y); leaf = leaf.NextLeafBelow)
                 {
                     leaf.Owner.Gain(m_lightAtRow[leaf.Y] * unshaded * Rules.LeafShare, WayOfLife.Plant);
                     unshaded *= 1 - Rules.LeafShare;
@@ -393,7 +402,7 @@ namespace Evolution.World
             {
                 int x = organism.Eye.X + across;
                 int y = organism.Eye.Y + down;
-                if (!IsInWorld(x, y))
+                if (!Terrain.IsOpen(x, y))
                 {
                     continue;
                 }
@@ -421,7 +430,7 @@ namespace Evolution.World
                 return false;
             }
             int direction = reactions[best].IsTowards ? 1 : -1;
-            organism.React(bestAcross * direction, bestDown * direction, Width, Height);
+            organism.React(bestAcross * direction, bestDown * direction, Terrain);
             return true;
         }
 
@@ -489,7 +498,7 @@ namespace Evolution.World
         private void Grow(Organism organism)
         {
             Cell cell = organism.NextCellToGrow();
-            if (cell != null && IsInWorld(cell.X, cell.Y) && m_cellsAt[SquareOf(cell)] == null)
+            if (cell != null && Terrain.IsOpen(cell.X, cell.Y) && m_cellsAt[SquareOf(cell)] == null)
             {
                 organism.Grow(cell);
                 PlaceCell(cell);
@@ -511,7 +520,8 @@ namespace Evolution.World
             {
                 int x = parent.X + Chance.Next(-Rules.SeedDistance, Rules.SeedDistance + 1);
                 int y = parent.Y + Chance.Next(-Rules.SeedDistance, Rules.SeedDistance + 1);
-                if (code.Cells.Take(Rules.BirthCells).All(cell => IsInWorld(x + cell.X, y + cell.Y) && m_cellsAt[(y + cell.Y) * m_stride + x + cell.X] == null))
+                if (code.Cells.Take(Rules.BirthCells).All(cell => Terrain.IsOpen(x + cell.X, y + cell.Y) && m_cellsAt[(y + cell.Y) * m_stride + x + cell.X] == null) &&
+                    Terrain.IsClearBetween(parent.X, parent.Y, x, y)) //it cannot drift through rock
                 {
                     parent.Spend(code.BirthCost + left / 2);
                     Organism child = new Organism(parent, code, x, y, left / 2);
@@ -530,7 +540,14 @@ namespace Evolution.World
         /// </summary>
         private void DropFood()
         {
-            AddFood(new Food(Chance.Next(1, Width), Chance.Next(1, Height), Rules.FoodEnergy));
+            int x, y;
+            do
+            {
+                x = Chance.Next(1, Width);
+                y = Chance.Next(1, Height);
+            }
+            while (!Terrain.IsOpen(x, y));
+            AddFood(new Food(x, y, Rules.FoodEnergy));
         }
 
         /// <summary>
@@ -543,7 +560,7 @@ namespace Evolution.World
             {
                 int x = (square + offset) % m_stride;
                 int y = (square + offset) / m_stride;
-                if (IsInWorld(x, y) && AddFood(new Food(x, y, energy, destroyedBy, cell.Type == CellType.Leaf)))
+                if (Terrain.IsOpen(x, y) && AddFood(new Food(x, y, energy, destroyedBy, cell.Type == CellType.Leaf)))
                 {
                     return;
                 }
@@ -565,7 +582,7 @@ namespace Evolution.World
         }
 
         /// <summary>
-        /// Move all food down a row, unless it is on the floor, or on top of other food
+        /// Move all food down a row, unless it is on the floor or a ledge, or on top of other food
         /// </summary>
         private void SinkFood()
         {
@@ -573,7 +590,7 @@ namespace Evolution.World
             foreach (Food food in m_foods)
             {
                 int square = food.Y * m_stride + food.X;
-                if (food.Y + 1 < Height && m_foodAt[square + m_stride] == null)
+                if (Terrain.IsOpen(food.X, food.Y + 1) && m_foodAt[square + m_stride] == null)
                 {
                     m_foodAt[square] = null;
                     m_foodAt[square + m_stride] = food;

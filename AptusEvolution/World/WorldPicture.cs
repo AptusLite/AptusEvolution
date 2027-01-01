@@ -33,6 +33,7 @@ namespace Evolution.World
         public int Width { get; private set; }      //0 if there is no world
         public int Height { get; private set; }
         public long Step { get; private set; }
+        public Terrain Terrain { get; private set; }
         public List<OrganismShape> Organisms { get; } = new List<OrganismShape>();
         public List<CellShape> Cells { get; } = new List<CellShape>();     //those of each organism are together
         public List<FoodShape> Foods { get; } = new List<FoodShape>();
@@ -42,6 +43,7 @@ namespace Evolution.World
             Width = world.Width;
             Height = world.Height;
             Step = world.CurrentStep;
+            Terrain = world.Terrain;
             Organisms.Clear();
             Cells.Clear();
             Foods.Clear();

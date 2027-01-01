@@ -7,7 +7,8 @@ The Aptus evolution program shows a process of evolution via natural selection.
 
 It is governed by the following rules, and these rules only: 
 	# Light falls from the top of the world, and fades with depth. Leaves take it, and shade whatever is below them
-	# Food is what the dead leave behind, and slowly sinks. None falls from above unless you turn that on in Settings. Each item gives 4 energy points to the organism that eats it
+	# Nothing can pass through rock, and light stops at it. Each world has its own sea floor and ledges
+	# Food is what the dead leave behind, and slowly sinks, until it lands on rock or other food. None falls from above unless you turn that on in Settings. Each item gives 4 energy points to the organism that eats it
 	# Life begins as ten identical single leaves. Everything else has to evolve
 	# Organisms grow from a genetic code, which places six types of cell:
 	## Leaf: makes energy from light

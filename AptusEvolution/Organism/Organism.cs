@@ -81,6 +81,9 @@ namespace Evolution.Replicator
         private int m_facing;
         private bool m_isReacting;
 
+        //How far a turning body can be moved to fit beside rock, trying the smallest first
+        private static readonly (int Across, int Down)[] s_nudges = { (0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (2, 0), (-2, 0), (0, 2), (0, -2), (3, 0), (-3, 0), (0, 3), (0, -3) };
+
         private readonly double[] m_energyFrom = new double[s_waysOfLife];
         public WayOfLife WayOfLife { get; private set; }
 
@@ -192,11 +195,37 @@ namespace Evolution.Replicator
         }
 
         /// <summary>
-        /// Swing the whole body round its first cell. Near the edge of the world, it is nudged back in.
+        /// Swing the whole body round its first cell. Near the edge of the world or rock, it is nudged clear. If there is no room, it does not turn.
         /// </summary>
-        private void Face(int facing, int worldWidth, int worldHeight)
+        private bool Face(int facing, Terrain terrain)
         {
+            (int wasFacing, int wasX, int wasY) = (m_facing, X, Y);
             m_facing = facing & 3;
+            PlaceCells();
+            int left = Cells.Min(cell => cell.X);
+            int right = Cells.Max(cell => cell.X);
+            int top = Cells.Min(cell => cell.Y);
+            int bottom = Cells.Max(cell => cell.Y);
+            Shift(left < 1 ? 1 - left : Math.Min(0, terrain.Width - 1 - right), top < 1 ? 1 - top : Math.Min(0, terrain.Height - 1 - bottom));
+            foreach ((int across, int down) in s_nudges)
+            {
+                Shift(across, down);
+                if (Cells.TrueForAll(cell => terrain.IsOpen(cell.X, cell.Y)) && terrain.IsClearBetween(wasX, wasY, X, Y))
+                {
+                    return true;
+                }
+                Shift(-across, -down);
+            }
+            (m_facing, X, Y) = (wasFacing, wasX, wasY);
+            PlaceCells();
+            return false;
+        }
+
+        /// <summary>
+        /// Lay out the cells around the first one, going by the way it faces
+        /// </summary>
+        private void PlaceCells()
+        {
             foreach (Cell cell in Cells)
             {
                 GeneticCode.GrownCell own = GeneticCode.Cells[cell.Index];
@@ -204,11 +233,6 @@ namespace Evolution.Replicator
                 cell.X = X + across;
                 cell.Y = Y + down;
             }
-            int left = Cells.Min(cell => cell.X);
-            int right = Cells.Max(cell => cell.X);
-            int top = Cells.Min(cell => cell.Y);
-            int bottom = Cells.Max(cell => cell.Y);
-            Shift(left < 1 ? 1 - left : Math.Min(0, worldWidth - 1 - right), top < 1 ? 1 - top : Math.Min(0, worldHeight - 1 - bottom));
         }
 
         private void Shift(int across, int down)
@@ -222,24 +246,24 @@ namespace Evolution.Replicator
             }
         }
 
-        private void SetOff(int worldWidth, int worldHeight)
+        private void SetOff(Terrain terrain)
         {
             m_hasSetOff = true;
             m_stepsSinceTurn = 0;
             switch (GeneticCode.Movement)
             {
-                case Movement.UP: Face(0, worldWidth, worldHeight); break;
-                case Movement.RIGHT: Face(1, worldWidth, worldHeight); break;
-                case Movement.DOWN: Face(2, worldWidth, worldHeight); break;
-                case Movement.LEFT: Face(3, worldWidth, worldHeight); break;
-                case Movement.RANDOM: Face(Chance.Next(0, 4), worldWidth, worldHeight); break;
+                case Movement.UP: Face(0, terrain); break;
+                case Movement.RIGHT: Face(1, terrain); break;
+                case Movement.DOWN: Face(2, terrain); break;
+                case Movement.LEFT: Face(3, terrain); break;
+                case Movement.RANDOM: Face(Chance.Next(0, 4), terrain); break;
             }
         }
 
         /// <summary>
         /// Grow a step older, and swim if it can
         /// </summary>
-        public void Move(int worldWidth, int worldHeight)
+        public void Move(Terrain terrain)
         {
             Age++;
             if (Speed == 0 || (GeneticCode.Movement == Movement.NONE && !m_isReacting))
@@ -249,13 +273,13 @@ namespace Evolution.Replicator
             bool isTimeToTurn = GeneticCode.Movement == Movement.RANDOM && ++m_stepsSinceTurn >= GeneticCode.TurnSteps;
             if (isTimeToTurn || !m_hasSetOff)
             {
-                SetOff(worldWidth, worldHeight);
+                SetOff(terrain);
             }
             for (m_distanceOwed += Speed; m_distanceOwed >= 1; m_distanceOwed--)
             {
-                if (WouldLeaveWorld(worldWidth, worldHeight))
+                if (IsBlocked(terrain))
                 {
-                    Face(m_facing + 2, worldWidth, worldHeight);
+                    _ = Face(m_facing + 2, terrain) || Face(m_facing + 1, terrain) || Face(m_facing + 3, terrain); //back, or else aside
                     continue;
                 }
                 (int across, int down) = Ahead;
@@ -265,7 +289,7 @@ namespace Evolution.Replicator
                 {
                     int turn = Math.Sign(m_turnOwed);
                     m_turnOwed -= turn;
-                    Face(m_facing + turn, worldWidth, worldHeight);
+                    Face(m_facing + turn, terrain);
                 }
             }
         }
@@ -289,7 +313,7 @@ namespace Evolution.Replicator
         /// <summary>
         /// Turn towards something. It is this many squares away across and down, and turning away from it means the opposite of both.
         /// </summary>
-        public void React(int across, int down, int worldWidth, int worldHeight)
+        public void React(int across, int down, Terrain terrain)
         {
             m_isReacting = true;
             m_hasSetOff = true;
@@ -299,18 +323,18 @@ namespace Evolution.Replicator
                 return; //already there, so carry on
             }
             bool isAcrossFirst = Math.Abs(across) >= Math.Abs(down);
-            if (!TryFacing(isAcrossFirst ? across : 0, isAcrossFirst ? 0 : down, worldWidth, worldHeight) &&
-                !TryFacing(isAcrossFirst ? 0 : across, isAcrossFirst ? down : 0, worldWidth, worldHeight))
+            if (!TryFacing(isAcrossFirst ? across : 0, isAcrossFirst ? 0 : down, terrain) &&
+                !TryFacing(isAcrossFirst ? 0 : across, isAcrossFirst ? down : 0, terrain))
             {
-                int side = Chance.Next(0, 2) == 0 ? -1 : 1; //up against the edge, so slip along it
-                TryFacing(isAcrossFirst ? 0 : side, isAcrossFirst ? side : 0, worldWidth, worldHeight);
+                int side = Chance.Next(0, 2) == 0 ? -1 : 1; //up against the edge or rock, so slip along it
+                TryFacing(isAcrossFirst ? 0 : side, isAcrossFirst ? side : 0, terrain);
             }
         }
 
         /// <summary>
-        /// Returns false if this is no direction at all, or the edge of the world is in the way
+        /// Returns false if this is no direction at all, or the edge of the world or rock is in the way
         /// </summary>
-        private bool TryFacing(int across, int down, int worldWidth, int worldHeight)
+        private bool TryFacing(int across, int down, Terrain terrain)
         {
             if (across == 0 && down == 0)
             {
@@ -320,9 +344,12 @@ namespace Evolution.Replicator
             if (facing != m_facing)
             {
                 m_turnOwed = 0;
-                Face(facing, worldWidth, worldHeight);
+                if (!Face(facing, terrain))
+                {
+                    return false;
+                }
             }
-            return !WouldLeaveWorld(worldWidth, worldHeight);
+            return !IsBlocked(terrain);
         }
 
         /// <summary>
@@ -333,14 +360,14 @@ namespace Evolution.Replicator
             m_isReacting = false;
         }
 
-        private bool WouldLeaveWorld(int worldWidth, int worldHeight)
+        private bool IsBlocked(Terrain terrain)
         {
             (int across, int down) = Ahead;
             foreach (Cell cell in Cells)
             {
                 int x = cell.X + across;
                 int y = cell.Y + down;
-                if (x <= 0 || y <= 0 || x >= worldWidth || y >= worldHeight)
+                if (!terrain.IsOpen(x, y))
                 {
                     return true;
                 }

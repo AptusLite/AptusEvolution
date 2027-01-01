@@ -77,6 +77,7 @@
                         <TextBlock Foreground="{StaticResource Quiet}">Food lasts: <Run Text="{Binding Value, ElementName=sliderFoodExpiry, Mode=OneWay, StringFormat={}{0:F0}}"/> seconds</TextBlock>
                         <Slider Minimum="1" x:Name="sliderFoodExpiry" Maximum="120" Value="{Binding FoodExpiryTime}" Margin="0,2,0,0"/>
                         <TextBlock Text="For the next world" FontWeight="SemiBold" Margin="0,16,0,8"/>
+                        <CheckBox IsChecked="{Binding HasRock}" Content="Uneven sea floor and ledges" Margin="0,0,0,6"/>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="1*"/>

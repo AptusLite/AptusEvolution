@@ -864,6 +864,18 @@ namespace Evolution
             }
         }
         
+        public bool HasRock
+        {
+            get
+            {
+                return World.Environment.HasRock;
+            }
+            set
+            {
+                World.Environment.HasRock = value; //for the next world
+            }
+        }
+
         public double WorldHeight
         {
             get

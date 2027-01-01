@@ -20,6 +20,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -42,7 +43,8 @@ namespace Evolution
         private const double SKY_WHEN_ZOOMED = 30;
         private const double BED_WHEN_ZOOMED = 70;
         private const int BED_ROWS = 90;
-        private const int BED_DETAIL = 2;                   //pixels for each square
+        private const int GROUND_DETAIL = 4;                //pixels for each square
+        private const int MOST_GROUND_PIXELS = 6_000_000;   //so that very large worlds have less detail
         private const int MOST_PIXELS_ACROSS = 2560;        //so that very large screens do not slow it down
         private const double VIEW_SPEED = 9;                //how quickly the view and the bodies catch up with where they should be
         private const double BODY_SPEED = 14;
@@ -62,7 +64,9 @@ namespace Evolution
         private WorldPicture m_picture;
         private WriteableBitmap m_layer;        //everything that lives, over the water
         private WriteableBitmap m_water;
-        private BitmapSource m_bed;
+        private BitmapSource m_ground;    //rock, and what is below the world
+        private Terrain m_terrain;
+        private Terrain m_noWorld;      //null if there is a world
 
         private int[] m_waterPixels = new int[0];
         private float[] m_light = new float[0];     //what reaches each square, from 0 to 1, catching up with what it is now
@@ -197,7 +201,7 @@ namespace Evolution
             bool isJump = step < m_lastStep || step - m_lastStep > MOST_STEPS_TO_SMOOTH;
             m_lastStep = step;
 
-            SetSize(isWorld ? m_picture.Width : DefaultSize(World.Environment.WorldWidth), isWorld ? m_picture.Height : DefaultSize(World.Environment.WorldHeight));
+            SetTerrain(isWorld);
             MoveBodies(isJump ? 1 : 1 - Math.Exp(-passed * BODY_SPEED));
             MoveView(1 - Math.Exp(-passed * VIEW_SPEED));
             ShineLight(isJump ? 1 : 1 - Math.Exp(-passed * LIGHT_SPEED));
@@ -217,20 +221,24 @@ namespace Evolution
             return Math.Clamp(size - 2 * Convert.ToInt32(System.Configuration.ConfigurationManager.AppSettings["PetriDishBorderThickness"]), 20, 10000);
         }
 
-        private void SetSize(int width, int height)
+        private void SetTerrain(bool isWorld)
         {
-            //Organisms can be in rows and columns from 1 to one less than these
-            if (m_columns == width - 1 && m_rows == height - 1 && m_water != null)
+            int width = isWorld ? m_picture.Width : DefaultSize(World.Environment.WorldWidth);
+            int height = isWorld ? m_picture.Height : DefaultSize(World.Environment.WorldHeight);
+            if (isWorld ? m_terrain == m_picture.Terrain : m_noWorld != null && m_terrain == m_noWorld && m_noWorld.Width == width && m_noWorld.Height == height)
             {
                 return;
             }
+            m_noWorld = isWorld ? null : new Terrain(width, height, false, 0); //open water, until a world begins
+            m_terrain = isWorld ? m_picture.Terrain : m_noWorld;
+            //Organisms can be in rows and columns from 1 to one less than these
             m_columns = width - 1;
             m_rows = height - 1;
             m_water = new WriteableBitmap(m_columns, m_rows, 96, 96, PixelFormats.Bgr32, null);
             m_waterPixels = new int[m_columns * m_rows];
             m_leaves = new byte[m_columns * m_rows];
             m_light = new float[0];
-            m_bed = MakeBed(m_columns);
+            m_ground = MakeGround(m_terrain);
             m_isWhole = true;
             m_view = m_target = WholeView();
         }
@@ -267,6 +275,13 @@ namespace Evolution
             bool isChanging = false;
             for (int y = 0; y < m_rows; y++)
             {
+                for (int x = 0; x < m_columns; x++)
+                {
+                    if (!m_terrain.IsLit(x + 1, y + 1))
+                    {
+                        reaching[x] = 0;
+                    }
+                }
                 float here = (float)(Rules.LightAt(y + 1) / Rules.LightAt(0));
                 int row = y * m_columns;
                 for (int x = 0; x < m_columns; x++)
@@ -322,27 +337,86 @@ namespace Evolution
         }
 
         /// <summary>
-        /// The ground below the world. It is only for show, as nothing can go into it.
+        /// Draw the rock, with everything else left clear, and also the ground below the world, where nothing can go.
+        /// The rules go by squares, and this only rounds off their corners.
         /// </summary>
-        private static BitmapSource MakeBed(int columns)
+        private static BitmapSource MakeGround(Terrain terrain)
         {
-            int width = columns * BED_DETAIL, height = BED_ROWS * BED_DETAIL;
-            int[] pixels = new int[width * height];
-            for (int y = 0; y < height; y++)
+            int columns = terrain.Width - 1, rows = terrain.Height - 1 + BED_ROWS;
+            int detail = Math.Clamp((int)Math.Sqrt((double)MOST_GROUND_PIXELS / (columns * rows)), 1, GROUND_DETAIL);
+            float[] solid = new float[columns * rows];  //how much of what is around the middle of each square is rock
+            Parallel.For(0, rows, row =>
             {
-                double depth = (double)y / height;
-                for (int x = 0; x < width; x++)
+                for (int column = 0; column < columns; column++)
                 {
-                    double grain = 0.5 * Noise(x / 26.0, y / 14.0) + 0.3 * Noise(x / 9.0, y / 6.0) + 0.2 * Noise(x / 2.5, y / 2.5);
-                    double edge = Math.Clamp(1 - (y - 5 * Noise(x / 11.0, 7)) / 7, 0, 1);
-                    int ground = Mix(0x14191C, 0x3A3A36, grain);
-                    ground = Mix(ground, 0x4C5A58, edge * 0.7);
-                    pixels[y * width + x] = Mix(ground, 0x0B0F12, Math.Pow(depth, 0.7));
+                    double sum = 0, all = 0;
+                    for (int down = -1; down <= 1; down++)
+                    {
+                        for (int across = -1; across <= 1; across++)
+                        {
+                            int x = Math.Clamp(column + across, 0, columns - 1) + 1, y = Math.Max(1, row + down + 1);
+                            double weight = (across == 0 ? 2 : 1) * (down == 0 ? 2 : 1);
+                            sum += y >= terrain.Height || !terrain.IsOpen(x, y) ? weight : 0;
+                            all += weight;
+                        }
+                    }
+                    solid[row * columns + column] = (float)(sum / all);
                 }
+            });
+            double Solid(double x, double y)
+            {
+                x = Math.Clamp(x, 0, columns - 1.001);
+                y = Math.Clamp(y, 0, rows - 1.001);
+                int column = (int)x, row = (int)y;
+                double across = x - column, down = y - row;
+                int place = row * columns + column;
+                return (solid[place] * (1 - across) + solid[place + 1] * across) * (1 - down) + (solid[place + columns] * (1 - across) + solid[place + columns + 1] * across) * down;
             }
-            BitmapSource bed = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, pixels, width * 4);
-            bed.Freeze();
-            return bed;
+
+            //How much light reaches the top of the rock, without hard edges where a shadow begins
+            double LitAt(double x, double y)
+            {
+                const int REACH = 3;
+                double sum = 0;
+                int column = (int)Math.Floor(x);
+                for (int i = -REACH; i <= REACH + 1; i++)
+                {
+                    double weight = i == -REACH ? 1 - (x - column) : i == REACH + 1 ? x - column : 1;
+                    sum += weight * Math.Clamp((terrain.FirstRock(Math.Clamp(column + i, 0, columns - 1) + 1) + 4 - y) / 3, 0, 1);
+                }
+                return sum / (2 * REACH + 1);
+            }
+
+            int width = columns * detail, height = rows * detail;
+            int[] pixels = new int[width * height];
+            Parallel.For(0, height, pixelY =>
+            {
+                double y = (pixelY + 0.5) / detail - 0.5;
+                double light = Rules.LightAt((int)y + 1) / Rules.LightAt(0);
+                double below = Math.Clamp((y - terrain.Height) / BED_ROWS, 0, 1);
+                for (int pixelX = 0; pixelX < width; pixelX++)
+                {
+                    double x = (pixelX + 0.5) / detail - 0.5;
+                    double amount = Solid(x, y);
+                    if (amount < 0.2)
+                    {
+                        continue;
+                    }
+                    double rough = Noise(x / 1.7, y / 1.7);
+                    double cover = Math.Clamp((amount + (rough - 0.5) * 0.2 - 0.5) * 6 + 0.5, 0, 1); //soft at the very edge
+                    double grain = 0.5 * Noise(x / 13, y / 7) + 0.3 * Noise(x / 4.5, y / 3) + 0.2 * rough;
+                    double lit = LitAt(x, y);
+                    double upper = Math.Clamp(1 - Solid(x, y - 2.5), 0, 1) * (y > 2.5 ? 1 : 0);    //the top of it catches the light
+                    int colour = Mix(Mix(0x171D20, 0x0C1216, below), Mix(0x4A4A43, 0x1A1F21, below), grain);
+                    colour = Mix(colour, Mix(0x2C3B40, Mix(0x4A5F60, 0xA6B59C, light), lit), upper * (0.5 + lit * (0.05 + 0.3 * light)));
+                    colour = Mix(colour, 0x05090C, (1 - Math.Clamp((amount - 0.5) * 3, 0, 1)) * 0.25);
+                    int solidity = (int)(cover * 255);
+                    pixels[pixelY * width + pixelX] = solidity << 24 | Mix(0, colour, cover);
+                }
+            });
+            BitmapSource ground = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
+            ground.Freeze();
+            return ground;
         }
 
         private static double Noise(double x, double y)
@@ -651,8 +725,8 @@ namespace Evolution
             {
                 drawing.DrawRectangle(s_sky, null, new Rect(0, 0, ActualWidth, top + 1));
             }
-            drawing.DrawImage(m_bed, new Rect(left, top + height - 0.5, width, BED_ROWS * scale));
             drawing.DrawImage(m_water, new Rect(left, top, width, height));
+            drawing.DrawImage(m_ground, new Rect(left, top, width, height + BED_ROWS * scale));
             drawing.DrawImage(m_layer, new Rect(0, 0, m_layer.PixelWidth / PixelsPerUnit, m_layer.PixelHeight / PixelsPerUnit));
         }
 
