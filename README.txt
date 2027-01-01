@@ -7,12 +7,14 @@ The Aptus evolution program shows a process of evolution via natural selection.
 
 It is governed by the following rules, and these rules only: 
 	# Light falls from the top of the world, and fades with depth. Leaves take it, and shade whatever is below them
-	# Nothing can pass through rock, and light stops at it. Each world has its own sea floor and ledges
+	# Warm water rises from vents in the sea floor, and cools on the way up. Gills take its warmth, and leave less for whatever is above them
+	# Nothing can pass through rock, and light and warmth stop at it. Each world has its own sea floor and ledges
 	# Food is what the dead leave behind, and slowly sinks, until it lands on rock or other food. None falls from above unless you turn that on in Settings. Each item gives 4 energy points to the organism that eats it
 	# Life begins as ten identical single leaves. Everything else has to evolve
-	# Organisms grow from a genetic code, which places six types of cell:
+	# Organisms grow from a genetic code, which places seven types of cell:
 	## Leaf: makes energy from light
-	## Mouth: eats food, and bites leaves. It must then digest before it can eat again
+	## Gill: makes energy from warm water
+	## Mouth: eats food, and bites leaves and gills. It must then digest before it can eat again
 	## Tail: pushes the organism forwards, if there is clear water behind it
 	## Spike: destroys the cells it touches, except shells. Two spikes destroy each other
 	## A mouth that touches a spike of its own body catches what the spike destroys
@@ -32,9 +34,9 @@ It is governed by the following rules, and these rules only:
 	# Nothing can harm an organism more than twice its own size
 	# Organisms die when they run out of energy or cells, or of old age. Their cells become food, holding any energy they had stored
 
-Nothing in the program describes a plant, a scavenger, a grazer or a hunter, tells anything to chase or flee, or favours heads or symmetry. The counts on screen only report where each organism gets its energy.
+Nothing in the program describes a plant, a ventling, a scavenger, a grazer or a hunter, tells anything to chase or flee, or favours heads or symmetry. The counts on screen only report where each organism gets its energy.
 
-The water on screen is as bright as the light that really reaches it, so you can see the shade below the leaves. Zoom with the mouse wheel, and drag to move. Click an organism to follow it.
+The water on screen is as bright as the light that really reaches it, so you can see the shade below the leaves. Likewise, it glows where it is really warm. Zoom with the mouse wheel, and drag to move. Click an organism to follow it.
 
 To see far into the future, press Jump ahead. Nothing is drawn on the way, and at the end you can see what has changed.
 

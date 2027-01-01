@@ -42,14 +42,19 @@ namespace Evolution.Replicator
     /// </summary>
     public class GeneticCode
     {
-        private const string LETTERS = "LMTSHEc";   //in the order of CellType
-        private const int TYPES_IN_USE = 6;         //all but plain cells, which no longer evolve
+        private const string LETTERS = "LMTSHEcG";   //in the order of CellType
+        private const string EVOLVING = "LMTSHEG";  //all but plain cells, which no longer evolve. Gills are last, as without vents there are none
         private const string ARROWS = "<>^v";
         private const char DELIMITER = '|';
         private const int PIECES = 5;               //body, movement, turn steps, mutation and reactions
         private const char PART_DELIMITER = ',';
         private const int MAX_PARTS = 3;
         private const int LONGEST_NEW_PART = 5;     //cells
+
+        /// <summary>
+        /// Whether mutations can make gills. Set for each world, as they would only be a burden in one without vents.
+        /// </summary>
+        public static bool CanGrowGills { get; set; }
 
         public const int MIN_MUTATION_PERCENT = 1;
         public const int MAX_MUTATION_PERCENT = 30;
@@ -483,12 +488,13 @@ namespace Evolution.Replicator
         /// </summary>
         private static char RandomLetter(int parts)
         {
-            int choice = Chance.Next(0, TYPES_IN_USE + (Rules.PartsCanMirror ? 2 * parts : parts));
-            if (choice < TYPES_IN_USE)
+            int types = CanGrowGills ? EVOLVING.Length : EVOLVING.Length - 1;
+            int choice = Chance.Next(0, types + (Rules.PartsCanMirror ? 2 * parts : parts));
+            if (choice < types)
             {
-                return LETTERS[choice];
+                return EVOLVING[choice];
             }
-            int part = choice - TYPES_IN_USE;
+            int part = choice - types;
             return (char)('1' + (part < parts ? part : part - parts + MAX_PARTS));
         }
 

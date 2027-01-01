@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:Evolution"
         WindowStartupLocation="CenterScreen"
         Style="{DynamicResource ResourceKey=MyWindow}"
-        Title="Aptus Evolution" Height="750" Width="1250" MinHeight="480" MinWidth="980">
+        Title="Aptus Evolution" Height="750" Width="1250" MinHeight="480" MinWidth="1040">
     <Window.DataContext>
         <local:EnvironmentViewModel/>
     </Window.DataContext>
@@ -78,6 +78,7 @@
                         <Slider Minimum="1" x:Name="sliderFoodExpiry" Maximum="120" Value="{Binding FoodExpiryTime}" Margin="0,2,0,0"/>
                         <TextBlock Text="For the next world" FontWeight="SemiBold" Margin="0,16,0,8"/>
                         <CheckBox IsChecked="{Binding HasRock}" Content="Uneven sea floor and ledges" Margin="0,0,0,6"/>
+                        <CheckBox IsChecked="{Binding HasVents}" Content="Vents in the sea floor" Margin="0,0,0,6"/>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="1*"/>

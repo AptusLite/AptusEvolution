@@ -39,6 +39,11 @@ namespace Evolution.World
         /// </summary>
         public static bool HasRock { get; set; } = Convert.ToBoolean(ConfigurationManager.AppSettings["RockInWorld"] ?? "true");
 
+        /// <summary>
+        /// Whether the next world will have vents in its sea floor
+        /// </summary>
+        public static bool HasVents { get; set; } = Convert.ToBoolean(ConfigurationManager.AppSettings["VentsInWorld"] ?? "true");
+
         //Life begins as a single leaf. It would wander if it had a tail, so that growing one is useful straight away
         public static string FirstLife { get; set; } = "L";
         private const int FIRST_TURN_STEPS = 120;
@@ -76,22 +81,23 @@ namespace Evolution.World
         private readonly byte[] m_mayHold;
         private const byte FOOD = 1;
         private const byte CELL = 2;
-        private const byte LEAF = 4;
+        private const byte SOFT = 4;    //a leaf or a gill, which mouths can bite
         private readonly List<int> m_squaresUsed = new List<int>();     //by cells, in this step
 
         //The cells that do something in this step, in the order of their organisms
         private readonly List<Cell> m_spikes = new List<Cell>();
         private readonly List<Cell> m_mouths = new List<Cell>();
-        private readonly List<LeafInColumn> m_leaves = new List<LeafInColumn>();
-        private readonly int[] m_topLeafInColumn;       //its place in the list of leaves, or NO_LEAF. Others follow by Below
-        private const int NO_LEAF = -1;
+        private readonly List<InColumn> m_leaves = new List<InColumn>();
+        private readonly List<InColumn> m_gills = new List<InColumn>();     //only those in warm water
+        private readonly int[] m_firstInColumn;         //its place in the list of leaves or gills, or NONE. Others follow by Next
+        private const int NONE = -1;
 
-        private struct LeafInColumn
+        private struct InColumn
         {
             public Cell Cell;
             public int X;
-            public int Y;
-            public int Below;
+            public int Order;       //the lowest takes its share first
+            public int Next;
         }
 
         private readonly double[] m_lightAtRow;
@@ -117,12 +123,13 @@ namespace Evolution.World
             Width = Math.Max(MIN_WORLD_SIZE, s_worldWidth);
             Height = Math.Max(MIN_WORLD_SIZE, s_worldHeight);
             m_stride = Width + 1;
-            Terrain = new Terrain(Width, Height, HasRock, seed);
+            Terrain = new Terrain(Width, Height, HasRock, seed, HasVents);
+            GeneticCode.CanGrowGills = HasVents;
             m_reach = new int[] { 0, -1, 1, -m_stride, m_stride };
             m_cellsAt = new Cell[m_stride * (Height + 1)];
             m_foodAt = new Food[m_cellsAt.Length];
             m_mayHold = new byte[m_cellsAt.Length];
-            m_topLeafInColumn = new int[m_stride];
+            m_firstInColumn = new int[m_stride];
             m_lightAtRow = new double[Height];
             for (int y = 0; y < Height; y++)
             {
@@ -194,6 +201,7 @@ namespace Evolution.World
             }
             PlaceCells();
             ShineLight();
+            WarmGills();
             UseSpikes();
             UseMouths();
             if (CurrentStep % Rules.LookEvery == 0)
@@ -210,6 +218,11 @@ namespace Evolution.World
             return cell.Y * m_stride + cell.X;
         }
 
+        private static bool IsSoft(Cell cell)
+        {
+            return cell.Type == CellType.Leaf || cell.Type == CellType.Gill;
+        }
+
         private void PlaceCell(Cell cell)
         {
             int square = SquareOf(cell);
@@ -219,7 +232,7 @@ namespace Evolution.World
             {
                 m_squaresUsed.Add(square);
             }
-            m_mayHold[square] |= cell.Type == CellType.Leaf ? (byte)(CELL | LEAF) : CELL;
+            m_mayHold[square] |= IsSoft(cell) ? (byte)(CELL | SOFT) : CELL;
         }
 
         /// <summary>
@@ -230,6 +243,7 @@ namespace Evolution.World
             m_spikes.Clear();
             m_mouths.Clear();
             m_leaves.Clear();
+            m_gills.Clear();
             foreach (Organism organism in m_organisms)
             {
                 foreach (Cell cell in CollectionsMarshal.AsSpan(organism.Cells))
@@ -237,7 +251,8 @@ namespace Evolution.World
                     PlaceCell(cell);
                     switch (cell.Type)
                     {
-                        case CellType.Leaf: m_leaves.Add(new LeafInColumn { Cell = cell, X = cell.X, Y = cell.Y }); break;
+                        case CellType.Leaf: m_leaves.Add(new InColumn { Cell = cell, X = cell.X, Order = cell.Y }); break;
+                        case CellType.Gill when Terrain.WarmthAt(cell.X, cell.Y) > 0: m_gills.Add(new InColumn { Cell = cell, X = cell.X, Order = -cell.Y }); break;
                         case CellType.Mouth: m_mouths.Add(cell); break;
                         case CellType.Spike: m_spikes.Add(cell); break;
                     }
@@ -256,39 +271,70 @@ namespace Evolution.World
         }
 
         /// <summary>
+        /// Link up the leaves or gills in each column, in the order that they take their share
+        /// </summary>
+        private void SortIntoColumns(Span<InColumn> cells)
+        {
+            Array.Fill(m_firstInColumn, NONE);
+            for (int i = 0; i < cells.Length; i++)
+            {
+                ref InColumn cell = ref cells[i];
+                int before = NONE;
+                int after = m_firstInColumn[cell.X];
+                while (after != NONE && cells[after].Order <= cell.Order)
+                {
+                    before = after;
+                    after = cells[after].Next;
+                }
+                cell.Next = after;
+                if (before == NONE)
+                {
+                    m_firstInColumn[cell.X] = i;
+                }
+                else
+                {
+                    cells[before].Next = i;
+                }
+            }
+        }
+
+        /// <summary>
         /// Each leaf takes a share of the light reaching it, and leaves the rest for those below
         /// </summary>
         private void ShineLight()
         {
-            Array.Fill(m_topLeafInColumn, NO_LEAF);
-            Span<LeafInColumn> leaves = CollectionsMarshal.AsSpan(m_leaves);
-            for (int i = 0; i < leaves.Length; i++)
-            {
-                ref LeafInColumn leaf = ref leaves[i];
-                int above = NO_LEAF;
-                int below = m_topLeafInColumn[leaf.X];
-                while (below != NO_LEAF && leaves[below].Y <= leaf.Y)
-                {
-                    above = below;
-                    below = leaves[below].Below;
-                }
-                leaf.Below = below;
-                if (above == NO_LEAF)
-                {
-                    m_topLeafInColumn[leaf.X] = i;
-                }
-                else
-                {
-                    leaves[above].Below = i;
-                }
-            }
-            foreach (int top in m_topLeafInColumn)
+            Span<InColumn> leaves = CollectionsMarshal.AsSpan(m_leaves);
+            SortIntoColumns(leaves);
+            foreach (int first in m_firstInColumn)
             {
                 double unshaded = 1;
-                for (int i = top; i != NO_LEAF && Terrain.IsLit(leaves[i].X, leaves[i].Y); i = leaves[i].Below)
+                for (int i = first; i != NONE && Terrain.IsLit(leaves[i].X, leaves[i].Order); i = leaves[i].Next)
                 {
-                    leaves[i].Cell.Owner.Gain(m_lightAtRow[leaves[i].Y] * unshaded * Rules.LeafShare, WayOfLife.Plant);
+                    leaves[i].Cell.Owner.Gain(m_lightAtRow[leaves[i].Order] * unshaded * Rules.LeafShare, WayOfLife.Plant);
                     unshaded *= 1 - Rules.LeafShare;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Each gill takes a share of the warmth reaching it, and leaves the rest for those above
+        /// </summary>
+        private void WarmGills()
+        {
+            if (m_gills.Count == 0)
+            {
+                return;
+            }
+            Span<InColumn> gills = CollectionsMarshal.AsSpan(m_gills);
+            SortIntoColumns(gills);
+            foreach (int first in m_firstInColumn)
+            {
+                double left = 1;
+                for (int i = first; i != NONE; i = gills[i].Next)
+                {
+                    Cell gill = gills[i].Cell;
+                    gill.Owner.Gain(Rules.WarmthPerColumn * Terrain.WarmthAt(gill.X, gill.Y) * left * Rules.GillShare, WayOfLife.Ventling);
+                    left *= 1 - Rules.GillShare;
                 }
             }
         }
@@ -333,7 +379,7 @@ namespace Evolution.World
                 }
                 else
                 {
-                    mouth.Owner.Gain(energy, cell.Type == CellType.Leaf ? WayOfLife.Grazer : WayOfLife.Hunter);
+                    mouth.Owner.Gain(energy, IsSoft(cell) ? WayOfLife.Grazer : WayOfLife.Hunter);
                     Digest(mouth, energy);
                 }
             }
@@ -354,7 +400,7 @@ namespace Evolution.World
         }
 
         /// <summary>
-        /// Each mouth that is not still digesting eats one thing that it touches: a piece of food, or a leaf
+        /// Each mouth that is not still digesting eats one thing that it touches: a piece of food, a leaf or a gill
         /// </summary>
         private void UseMouths()
         {
@@ -365,7 +411,7 @@ namespace Evolution.World
                     double energy = EatFood(mouth);
                     if (energy == 0)
                     {
-                        energy = BiteLeaf(mouth);
+                        energy = Bite(mouth);
                     }
                     Digest(mouth, energy);
                 }
@@ -383,7 +429,7 @@ namespace Evolution.World
                 if ((m_mayHold[square + offset] & FOOD) != 0)
                 {
                     Food food = m_foodAt[square + offset];
-                    WayOfLife from = food.DestroyedBy != mouth.Owner ? WayOfLife.Scavenger : food.WasLeaf ? WayOfLife.Grazer : WayOfLife.Hunter;
+                    WayOfLife from = food.DestroyedBy != mouth.Owner ? WayOfLife.Scavenger : food.WasSoft ? WayOfLife.Grazer : WayOfLife.Hunter;
                     mouth.Owner.Gain(food.Energy, from);
                     RemoveFood(food);
                     return food.Energy;
@@ -392,18 +438,18 @@ namespace Evolution.World
             return 0;
         }
 
-        private double BiteLeaf(Cell mouth)
+        private double Bite(Cell mouth)
         {
             int square = SquareOf(mouth);
             foreach (int offset in m_reach)
             {
-                if ((m_mayHold[square + offset] & LEAF) == 0)
+                if ((m_mayHold[square + offset] & SOFT) == 0)
                 {
                     continue;
                 }
                 for (Cell cell = m_cellsAt[square + offset]; cell != null; cell = cell.NextInSquare)
                 {
-                    if (cell.Type == CellType.Leaf && !cell.IsDestroyed && CanHarm(mouth.Owner, cell.Owner))
+                    if (IsSoft(cell) && !cell.IsDestroyed && CanHarm(mouth.Owner, cell.Owner))
                     {
                         double energy = cell.Owner.LoseCell(cell);
                         mouth.Owner.Gain(energy, WayOfLife.Grazer);
@@ -621,7 +667,7 @@ namespace Evolution.World
             {
                 int x = (square + offset) % m_stride;
                 int y = (square + offset) / m_stride;
-                if (Terrain.IsOpen(x, y) && AddFood(new Food(x, y, energy, destroyedBy, cell.Type == CellType.Leaf)))
+                if (Terrain.IsOpen(x, y) && AddFood(new Food(x, y, energy, destroyedBy, IsSoft(cell))))
                 {
                     return;
                 }

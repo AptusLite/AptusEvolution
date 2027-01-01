@@ -497,6 +497,7 @@ namespace Evolution
                             Scavengers = census.CountOf(WayOfLife.Scavenger);
                             Grazers = census.CountOf(WayOfLife.Grazer);
                             Hunters = census.CountOf(WayOfLife.Hunter);
+                            Ventlings = census.CountOf(WayOfLife.Ventling);
                         }
                     }
 
@@ -612,6 +613,20 @@ namespace Evolution
             set
             {
                 m_stepCount = value;
+                NotifyPropertyChanged();
+            }
+        }
+
+        private int m_ventlings = 0;
+        public int Ventlings
+        {
+            get
+            {
+                return m_ventlings;
+            }
+            set
+            {
+                m_ventlings = value;
                 NotifyPropertyChanged();
             }
         }
@@ -980,6 +995,18 @@ namespace Evolution
             set
             {
                 World.Environment.HasRock = value; //for the next world
+            }
+        }
+
+        public bool HasVents
+        {
+            get
+            {
+                return World.Environment.HasVents;
+            }
+            set
+            {
+                World.Environment.HasVents = value; //for the next world
             }
         }
 

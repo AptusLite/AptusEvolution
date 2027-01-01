@@ -25,10 +25,17 @@ namespace Evolution.World
     /// </summary>
     public static class Rules
     {
-        //Light falls from the top of the world, and only light and falling food bring energy into it
+        //Light falls from the top of the world, and only light, vents and falling food bring energy into it
         public static double LightPerColumn = 0.05;      //energy entering each column of the world, each step
         public static double LightHalvesEvery = 50;      //rows
         public static double LeafShare = 0.5;            //how much of the light reaching it a leaf takes
+
+        //Warm water rises from vents in the sea floor. It is light turned upside down, and the only energy there is in the dark
+        public static double WarmthPerColumn = 0.2;      //energy entering each column over the middle of a vent, each step
+        public static double WarmthHalvesEvery = 20;     //rows
+        public static double GillShare = 0.5;            //how much of the warmth reaching it a gill takes
+        public static int VentReach = 24;                //squares to each side of its middle
+        public static int ColumnsForEachVent = 200;
 
         public static double FoodEnergy = Convert.ToDouble(ConfigurationManager.AppSettings["FoodValueWhenConsumed"], System.Globalization.CultureInfo.InvariantCulture);
         public static double DeadCellEnergy = 5.9;       //must be less than any cell costs to grow, so that death never makes energy
@@ -63,10 +70,10 @@ namespace Evolution.World
         public static int Sight = 12;                    //how far an eye sees, in squares across plus squares down. 0 makes every eye blind
         public static int LookEvery = 10;                //steps
 
-        //For each type of cell, in the order of CellType:    Leaf   Mouth  Tail   Spike  Shell   Eye    Plain
-        public static readonly double[] GrowCost =          { 6,     8,     8,     8,     8,      6,     6 };
-        public static readonly double[] Upkeep =            { 0.006, 0.004, 0.008, 0.004, 0.0025, 0.008, 0.001 };
-        public static readonly double[] Weight =            { 1,     1,     1,     1,     3,      0.5,   1 };
+        //For each type of cell, in the order of CellType:    Leaf   Mouth  Tail   Spike  Shell   Eye    Plain  Gill
+        public static readonly double[] GrowCost =          { 6,     8,     8,     8,     8,      6,     6,     6 };
+        public static readonly double[] Upkeep =            { 0.006, 0.004, 0.008, 0.004, 0.0025, 0.008, 0.001, 0.006 };
+        public static readonly double[] Weight =            { 1,     1,     1,     1,     3,      0.5,   1,     1 };
 
         /// <summary>
         /// The light at a row, before any shade

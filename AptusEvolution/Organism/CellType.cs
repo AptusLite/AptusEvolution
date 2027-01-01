@@ -27,6 +27,7 @@ namespace Evolution.Replicator
         Spike,  //destroys cells it touches
         Shell,  //cannot be harmed
         Eye,    //sees what is nearby, so that the organism can react
-        Plain   //does nothing. Only found in histories saved before cells had types
+        Plain,  //does nothing. Only found in histories saved before cells had types
+        Gill    //makes energy from warm water, as a leaf does from light
     }
 }

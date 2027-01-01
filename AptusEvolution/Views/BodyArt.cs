@@ -32,6 +32,7 @@ namespace Evolution
         public const ulong ALL_CELLS = ulong.MaxValue;
         public const int TAIL_PHASES = 16;      //pictures in one wave of a tail
         public const double TAIL_LENGTH = 2.1;  //in cells
+        public const double PLUME_LENGTH = 1.3;
         private const double SMALLEST_DETAILED_CELL = 7;
         private const double BEND = 0.14;       //so that bodies are not perfectly straight
 
@@ -40,6 +41,8 @@ namespace Evolution
         private static readonly int[] s_plantSkins = { 0x4E9B4A, 0x6FAF45, 0x93BE52, 0x74AE6A, 0x4C9A70, 0x3F8F60 };
         private static readonly Color s_shadow = ColourOf(0x050B12);
         private static readonly Color s_tail = ColourOf(0x8FA6E8);
+        private static readonly Color s_gill = ColourOf(0xD62C47);
+        private static readonly Color s_gillRoot = ColourOf(0x5E1022);
         private static readonly Pen s_newCell = Colours.PenOf(0xFFE45C, 2);
 
         private static Color ColourOf(int colour)
@@ -84,6 +87,7 @@ namespace Evolution
                 CellType.Leaf => 0.22,
                 CellType.Tail => 0.26,
                 CellType.Spike => 0.3,
+                CellType.Gill => 0.34,
                 CellType.Shell => 0.5,
                 _ => 0.45
             };
@@ -93,7 +97,7 @@ namespace Evolution
         /// Draw a body, with the middle of its first cell at the given place
         /// </summary>
         /// <param name="grown">a bit for each cell of the code, which is 1 if the organism has that cell</param>
-        public static void Draw(DrawingContext drawing, GeneticCode code, ulong grown, double hue, Point place, double size, bool hasTails)
+        public static void Draw(DrawingContext drawing, GeneticCode code, ulong grown, double hue, Point place, double size, bool hasMovingParts)
         {
             Dictionary<(int X, int Y), CellType> cells = new Dictionary<(int X, int Y), CellType>();
             for (int i = 0; i < code.Cells.Count; i++)
@@ -105,11 +109,18 @@ namespace Evolution
             }
             Color skin = SkinOf(code, hue);
 
-            if (hasTails)
+            if (hasMovingParts)
             {
                 foreach (((int x, int y), CellType type) in cells.Where(cell => cell.Value == CellType.Tail))
                 {
                     DrawTail(drawing, At(x, y), size, (x * 5 + y * 3) & (TAIL_PHASES - 1));
+                }
+                foreach (((int x, int y), CellType type) in cells.Where(cell => cell.Value == CellType.Gill))
+                {
+                    Point root = At(x, y);
+                    drawing.PushTransform(new RotateTransform(PlumeAngle(code, x, y) * 180 / Math.PI, root.X, root.Y));
+                    DrawPlume(drawing, root, size, (x * 5 + y * 3) & (TAIL_PHASES - 1));
+                    drawing.Pop();
                 }
             }
             foreach (((int x, int y), CellType type) in cells.Where(cell => cell.Value == CellType.Spike))
@@ -143,6 +154,9 @@ namespace Evolution
                         break;
                     case CellType.Shell:
                         DrawShell(drawing, At(x, y), size);
+                        break;
+                    case CellType.Gill:
+                        drawing.DrawEllipse(BrushOf(s_gillRoot), null, At(x, y), 0.27 * size, 0.27 * size);
                         break;
                 }
             }
@@ -245,6 +259,62 @@ namespace Evolution
             }
             right.Reverse();
             drawing.DrawGeometry(BrushOf(s_tail), size >= SMALLEST_DETAILED_CELL ? PenOf(Mix(s_tail, s_shadow, 0.5), size * 0.05) : null, Shape(left.Concat(right)));
+        }
+
+        /// <summary>
+        /// How far to the right the plume of a gill leans, from pointing forwards. It grows away from the cells beside it, so as not to hide them.
+        /// </summary>
+        public static double PlumeAngle(GeneticCode code, int x, int y)
+        {
+            int across = 0, down = 0;
+            foreach (GeneticCode.GrownCell cell in code.Cells)
+            {
+                if (Math.Abs(cell.X - x) + Math.Abs(cell.Y - y) == 1)
+                {
+                    across -= cell.X - x;
+                    down -= cell.Y - y;
+                }
+            }
+            return Math.Atan2(across, -down);
+        }
+
+        /// <summary>
+        /// The feathery plume of a gill, which sways in the water
+        /// </summary>
+        public static void DrawPlume(DrawingContext drawing, Point root, double size, int phase)
+        {
+            const int SIDE = 3; //strands to each side of the middle one
+            bool isDetailed = size >= SMALLEST_DETAILED_CELL;
+            for (int i = -SIDE; i <= SIDE; i++)
+            {
+                double sway = 0.16 * Math.Sin(phase * 2 * Math.PI / TAIL_PHASES + i * 0.5);
+                double angle = i * 0.27 + sway;
+                double length = (PLUME_LENGTH - 0.045 * i * i) * size;
+                Vector up = new Vector(Math.Sin(i * 0.16), -Math.Cos(i * 0.16));
+                Point tip = root + new Vector(Math.Sin(angle), -Math.Cos(angle)) * length;
+                Point bend = root + up * length * 0.6;
+                StreamGeometry strand = new StreamGeometry();
+                using (StreamGeometryContext context = strand.Open())
+                {
+                    context.BeginFigure(root, false, false);
+                    context.QuadraticBezierTo(bend, tip, true, true);
+                }
+                strand.Freeze();
+                Color colour = Mix(s_gill, Colors.White, 0.07 * (SIDE - Math.Abs(i)));
+                if (isDetailed)
+                {
+                    drawing.DrawGeometry(null, RoundPenOf(s_gillRoot, size * 0.2), strand);
+                }
+                drawing.DrawGeometry(null, RoundPenOf(colour, size * 0.13), strand);
+                drawing.DrawEllipse(BrushOf(Mix(colour, Colors.White, 0.45)), null, tip, 0.075 * size, 0.075 * size);
+            }
+        }
+
+        private static Pen RoundPenOf(Color colour, double thickness)
+        {
+            Pen pen = new Pen(BrushOf(colour), thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            pen.Freeze();
+            return pen;
         }
 
         private static void DrawSpike(DrawingContext drawing, Point middle, double size, Vector direction)
@@ -369,7 +439,7 @@ namespace Evolution
             foreach (GeneticCode.GrownCell cell in code.Cells)
             {
                 Point middle = MiddleOf(cell.X, cell.Y);
-                double reach = cell.Type == CellType.Spike ? 1.05 : cell.Type == CellType.Leaf ? 0.8 : 0.55;
+                double reach = cell.Type == CellType.Spike ? 1.05 : cell.Type == CellType.Gill ? PLUME_LENGTH : cell.Type == CellType.Leaf ? 0.8 : 0.55;
                 all.Add(new Rect(middle.X - reach, middle.Y - reach, 2 * reach, 2 * reach + (cell.Type == CellType.Tail ? TAIL_LENGTH - 0.6 : 0)));
             }
             all.AddRange(lost.Select(cell => new Rect(MiddleOf(cell.X, cell.Y) - new Vector(0.5, 0.5), new Size(1, 1))));

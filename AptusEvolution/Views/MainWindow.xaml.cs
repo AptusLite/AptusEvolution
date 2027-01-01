@@ -55,8 +55,9 @@ namespace Evolution
                 AddToKey(type);
             }
             AddWay(WayOfLife.Plant, nameof(EnvironmentViewModel.Plants), "Live mostly on light");
+            AddWay(WayOfLife.Ventling, nameof(EnvironmentViewModel.Ventlings), "Live mostly on the warmth of vents");
             AddWay(WayOfLife.Scavenger, nameof(EnvironmentViewModel.Scavengers), "Live mostly on what the dead leave behind");
-            AddWay(WayOfLife.Grazer, nameof(EnvironmentViewModel.Grazers), "Live mostly on the leaves of others");
+            AddWay(WayOfLife.Grazer, nameof(EnvironmentViewModel.Grazers), "Live mostly on the leaves and gills of others");
             AddWay(WayOfLife.Hunter, nameof(EnvironmentViewModel.Hunters), "Live mostly on what their spikes destroy");
             m_timer.Tick += (sender, e) => Refresh();
             m_timer.Start();
@@ -65,7 +66,7 @@ namespace Evolution
         private void AddToKey(CellType type)
         {
             BodyPicture picture = new BodyPicture { Width = 34, Height = 34, LargestCell = 17 };
-            picture.Show(GeneticCode.Parse("LMTSHE"[(int)type].ToString()));
+            picture.Show(GeneticCode.Parse((type == CellType.Gill ? 'G' : "LMTSHE"[(int)type]).ToString()));
             StackPanel entry = new StackPanel { Orientation = Orientation.Horizontal, Width = 78 };
             entry.Children.Add(picture);
             entry.Children.Add(new TextBlock { Text = type.ToString(), VerticalAlignment = VerticalAlignment.Center });
@@ -79,7 +80,7 @@ namespace Evolution
             StackPanel name = new StackPanel { Orientation = Orientation.Horizontal };
             name.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = Colours.BrushOf(way), Margin = new Thickness(0, 2, 6, 0) });
             name.Children.Add(new TextBlock { Text = way + "s", FontSize = 12, Foreground = (Brush)FindResource("Quiet") });
-            StackPanel entry = new StackPanel { Width = 108, ToolTip = meaning, Background = Brushes.Transparent };
+            StackPanel entry = new StackPanel { Width = 102, ToolTip = meaning, Background = Brushes.Transparent };
             entry.Children.Add(number);
             entry.Children.Add(name);
             ways.Children.Add(entry);

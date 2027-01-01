@@ -34,19 +34,19 @@ namespace Evolution.World
         public int Y;       //changes, as food sinks
         public readonly double Energy;
 
-        //If this was a cell destroyed by a spike, whose spike it was, and whether the cell was a leaf
+        //If this was a cell destroyed by a spike, whose spike it was, and whether the cell was a leaf or a gill
         public readonly Organism DestroyedBy;
-        public readonly bool WasLeaf;
+        public readonly bool WasSoft;
 
         public bool IsGone;
 
-        public Food(int x, int y, double energy, Organism destroyedBy = null, bool wasLeaf = false)
+        public Food(int x, int y, double energy, Organism destroyedBy = null, bool wasSoft = false)
         {
             X = x;
             Y = y;
             Energy = energy;
             DestroyedBy = destroyedBy;
-            WasLeaf = wasLeaf;
+            WasSoft = wasSoft;
         }
 
         /// <summary>

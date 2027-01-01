@@ -32,9 +32,9 @@ namespace Evolution.Replicator
     /// </summary>
     public class Reactions
     {
-        private const string SEEN = "LMTSHEF";      //the types of cell, in the order of CellType, and then food
+        private const string SEEN = "LMTSHEFG";     //in the order of CellType, except that food takes the place of plain cells, which no longer evolve
         public const int FOOD = 6;
-        private static readonly string[] s_names = { "leaves", "mouths", "tails", "spikes", "shells", "eyes", "food" };     //in the order of SEEN
+        private static readonly string[] s_names = { "leaves", "mouths", "tails", "spikes", "shells", "eyes", "food", "gills" };    //in the order of SEEN
         private const char TOWARDS = '+';
         private const char AWAY = '-';
         private const int MAX_REACTIONS = 4;
@@ -119,7 +119,7 @@ namespace Evolution.Replicator
 
         private static Reaction RandomReaction()
         {
-            return new Reaction(Chance.Next(0, SEEN.Length), Chance.Next(0, 2) == 0);
+            return new Reaction(Chance.Next(0, GeneticCode.CanGrowGills ? SEEN.Length : SEEN.Length - 1), Chance.Next(0, 2) == 0);
         }
 
         /// <summary>

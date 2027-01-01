@@ -54,6 +54,8 @@ namespace Evolution
         private const double CLICK_REACH = 9;
         private const double DRAG_STARTS = 4;
         private const double TAIL_BEATS = 0.35;             //pictures of its wave, each step
+        private const double PLUME_SWAYS = 0.12;            //likewise
+        private const int GLOW = 0xFF8436;                  //of warm water
         private const double STEPS_TO_DRIFT = 100;          //for a newborn to leave its parent
         private const double BUD_SIZE = 0.3;                //to begin with, next to its full size
         private const double LETS_GO = 0.38;                //when the thread to its parent breaks, as a share of that time
@@ -75,6 +77,8 @@ namespace Evolution
         private int[] m_waterPixels = new int[0];
         private float[] m_light = new float[0];     //what reaches each square, from 0 to 1, catching up with what it is now
         private byte[] m_leaves = new byte[0];
+        private float[] m_warmth = new float[0];    //likewise
+        private byte[] m_gills = new byte[0];
         private int m_columns = 1;                  //of water
         private int m_rows = 1;
 
@@ -248,6 +252,7 @@ namespace Evolution
             m_water = new WriteableBitmap(m_columns, m_rows, 96, 96, PixelFormats.Bgr32, null);
             m_waterPixels = new int[m_columns * m_rows];
             m_leaves = new byte[m_columns * m_rows];
+            m_gills = new byte[m_columns * m_rows];
             m_light = new float[0];
             m_ground = MakeGround(m_terrain);
             m_isWhole = true;
@@ -265,9 +270,11 @@ namespace Evolution
             if (isFirst)
             {
                 m_light = new float[m_waterPixels.Length];
+                m_warmth = new float[m_waterPixels.Length];
                 share = 1;
             }
             Array.Clear(m_leaves, 0, m_leaves.Length);
+            Array.Clear(m_gills, 0, m_gills.Length);
             if (m_picture != null)
             {
                 foreach (WorldPicture.CellShape cell in m_picture.Cells)
@@ -275,6 +282,10 @@ namespace Evolution
                     if (cell.Type == CellType.Leaf)
                     {
                         m_leaves[(cell.Y - 1) * m_columns + cell.X - 1]++;
+                    }
+                    else if (cell.Type == CellType.Gill)
+                    {
+                        m_gills[(cell.Y - 1) * m_columns + cell.X - 1]++;
                     }
                 }
             }
@@ -316,8 +327,56 @@ namespace Evolution
                     m_waterPixels[row + x] = s_waterColours[(int)(Math.Clamp(m_light[row + x], 0, 1) * (s_waterColours.Length - 1))];
                 }
             }
+            if (m_terrain.HasVents)
+            {
+                isChanging |= WarmWater(change);
+            }
             m_isMoving |= isChanging;
             m_water.WritePixels(new Int32Rect(0, 0, m_columns, m_rows), m_waterPixels, m_columns * 4, 0);
+        }
+
+        /// <summary>
+        /// Make the water glow where it is warm, going up from the floor. Each gill takes its share of what the gills below it left.
+        /// Returns whether it is still changing.
+        /// </summary>
+        private bool WarmWater(float share)
+        {
+            const double SHIMMER = 0.35;
+            const double STRONGEST = 0.8;
+            float[] reaching = new float[m_columns];
+            Array.Fill(reaching, 1);
+            float leftByGill = (float)(1 - Rules.GillShare);
+            double risen = (m_picture?.Step ?? 0) * 0.07;   //so that it shimmers upwards, and is still when the world is
+            bool isChanging = false;
+            for (int y = m_rows - 1; y >= 0; y--)
+            {
+                int row = y * m_columns;
+                for (int x = 0; x < m_columns; x++)
+                {
+                    for (int gills = m_gills[row + x]; gills > 0; gills--)
+                    {
+                        reaching[x] *= leftByGill;
+                    }
+                }
+                for (int x = 0; x < m_columns; x++)
+                {
+                    double warmth = m_terrain.WarmthAt(x + 1, y + 1);
+                    if (warmth == 0)
+                    {
+                        continue;
+                    }
+                    float smooth = (reaching[Math.Max(0, x - 1)] + 2 * reaching[x] + reaching[Math.Min(m_columns - 1, x + 1)]) / 4;
+                    float gap = (float)warmth * smooth - m_warmth[row + x];
+                    isChanging |= MathF.Abs(gap) > 0.01f;
+                    m_warmth[row + x] += gap * share;
+                    if (m_warmth[row + x] > 0.01f)
+                    {
+                        double shimmer = 1 + SHIMMER * (Noise(x / 2.5, (y + risen) / 7) * 2 - 1);
+                        m_waterPixels[row + x] = Mix(m_waterPixels[row + x], GLOW, Math.Clamp(m_warmth[row + x] * shimmer, 0, 1) * STRONGEST);
+                    }
+                }
+            }
+            return isChanging;
         }
 
         //From no light to the most there is
@@ -421,6 +480,16 @@ namespace Evolution
                     int colour = Mix(Mix(0x171D20, 0x0C1216, below), Mix(0x4A4A43, 0x1A1F21, below), grain);
                     colour = Mix(colour, Mix(0x2C3B40, Mix(0x4A5F60, 0xA6B59C, light), lit), upper * (0.5 + lit * (0.05 + 0.3 * light)));
                     colour = Mix(colour, 0x05090C, (1 - Math.Clamp((amount - 0.5) * 3, 0, 1)) * 0.25);
+                    int place = Math.Clamp((int)(x + 0.5), 0, columns - 1) + 1;
+                    double deep = y + 1 - terrain.Floor(place);
+                    if (terrain.VentAt(place) > 0 && deep > -2)
+                    {
+                        //Cracks that glow, more faintly the further down they are
+                        double crack = Math.Clamp(1.4 - Math.Abs(Noise(x / 3.5 + 40, y / 5) - 0.5) / 0.05, 0, 1) * Math.Clamp(1 - deep / 18, 0, 1);
+                        double strength = Math.Min(1, terrain.VentAt(place));
+                        colour = Mix(colour, GLOW, strength * 0.45 * Math.Exp(-Math.Max(0, deep) / 4));
+                        colour = Mix(colour, 0xFFD27A, strength * crack * 0.9);
+                    }
                     int solidity = (int)(cover * 255);
                     pixels[pixelY * width + pixelX] = solidity << 24 | Mix(0, colour, cover);
                 }
@@ -655,7 +724,7 @@ namespace Evolution
         private int LightOn(int x, int y)
         {
             int place = Math.Clamp(y - 1, 0, m_rows - 1) * m_columns + Math.Clamp(x - 1, 0, m_columns - 1);
-            return (int)(Painter.FULL_LIGHT * (0.6 + 0.4 * Math.Sqrt(Math.Clamp(m_light[place], 0, 1)))); //never so dark that it cannot be seen
+            return (int)(Painter.FULL_LIGHT * (0.6 + 0.4 * Math.Sqrt(Math.Clamp(Math.Max(m_light[place], m_warmth[place]), 0, 1)))); //never so dark that it cannot be seen
         }
 
         private void PaintLife()
@@ -738,7 +807,8 @@ namespace Evolution
                 shown.Sprite = sprite ?? shown.Sprite; //until the new one is ready, the last will do
                 if (shown.Sprite != null)
                 {
-                    PaintTails(shape, shown, left, top, scale, light);
+                    PaintMoving(CellType.Tail, shape, shown, left, top, scale, light);
+                    PaintMoving(CellType.Gill, shape, shown, left, top, scale, light);
                     Point place = Place(shown, 0, 0);
                     m_painter.AddSprite(shown.Sprite, (place.X - left) * scale, (place.Y - top) * scale, shown.Angle, scale * shown.Size, light);
                     return;
@@ -780,24 +850,28 @@ namespace Evolution
             }
         }
 
-        private void PaintTails(in WorldPicture.OrganismShape shape, Shown shown, double left, double top, double scale, int light)
+        /// <summary>
+        /// Tails, which beat as it swims, or the plumes of gills, which always sway
+        /// </summary>
+        private void PaintMoving(CellType type, in WorldPicture.OrganismShape shape, Shown shown, double left, double top, double scale, int light)
         {
             IReadOnlyList<GeneticCode.GrownCell> cells = shape.Organism.GeneticCode.Cells;
             for (int i = 0; i < cells.Count; i++)
             {
-                if (cells[i].Type != CellType.Tail || (shape.Grown >> i & 1) == 0)
+                if (cells[i].Type != type || (shape.Grown >> i & 1) == 0)
                 {
                     continue;
                 }
                 int start = cells[i].X * 5 + cells[i].Y * 3;
-                int phase = shape.IsSwimmer ? start + (int)(m_picture.Step * TAIL_BEATS) : start;
-                Sprite tail = m_sprites.Tail(phase, scale);
-                m_isMoving |= tail == null;
-                if (tail != null)
+                Sprite part = type == CellType.Gill ? m_sprites.Plume(start + shape.X + (int)(m_picture.Step * PLUME_SWAYS), scale) :
+                    m_sprites.Tail(shape.IsSwimmer ? start + (int)(m_picture.Step * TAIL_BEATS) : start, scale);
+                m_isMoving |= part == null;
+                if (part != null)
                 {
                     Point middle = BodyArt.MiddleOf(cells[i].X, cells[i].Y);
                     Point root = Place(shown, middle.X, middle.Y);
-                    m_painter.AddSprite(tail, (root.X - left) * scale, (root.Y - top) * scale, shown.Angle, scale * shown.Size, light);
+                    double lean = type == CellType.Gill ? BodyArt.PlumeAngle(shape.Organism.GeneticCode, cells[i].X, cells[i].Y) : 0;
+                    m_painter.AddSprite(part, (root.X - left) * scale, (root.Y - top) * scale, shown.Angle + lean, scale * shown.Size, light);
                 }
             }
         }

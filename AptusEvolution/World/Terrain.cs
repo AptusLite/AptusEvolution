@@ -19,7 +19,7 @@ using System;
 namespace Evolution.World
 {
     /// <summary>
-    /// Where there is water, and where there is rock. Rock is just like the edge of the world: nothing can pass through it. Light stops at it too.
+    /// Where there is water, and where there is rock. Rock is just like the edge of the world: nothing can pass through it. Light and warmth stop at it too.
     /// Nothing says who should live where, but the shallows, the ledges and the dark places below them all ask for something different.
     /// </summary>
     public class Terrain
@@ -37,9 +37,14 @@ namespace Evolution.World
         private readonly int m_stride;
         private readonly bool[] m_isRock;
         private readonly int[] m_firstRock;     //in each column. Light reaches only the rows above it
+        private readonly int[] m_floor;         //the last open row in each column, just above the sea floor
+        private readonly double[] m_vents;      //how much warmth rises in each column, as a share of the most from one vent
+        private readonly double[] m_warmth;     //in each square, likewise, if no gill is in the way
+
+        public bool HasVents { get; }
 
         /// <param name="seed">the same seed gives the same rock. This does not use Chance, so that open water has the same history whether or not there could be rock</param>
-        public Terrain(int width, int height, bool hasRock, int seed)
+        public Terrain(int width, int height, bool hasRock, int seed, bool hasVents = false)
         {
             Width = width;
             Height = height;
@@ -64,6 +69,70 @@ namespace Evolution.World
                 }
                 m_firstRock[x] = y;
             }
+            m_floor = new int[m_stride];
+            for (int x = 1; x < width; x++)
+            {
+                m_floor[x] = height - 1;
+                while (m_floor[x] > 1 && !IsOpen(x, m_floor[x]))
+                {
+                    m_floor[x]--;
+                }
+            }
+            m_vents = new double[m_stride];
+            m_warmth = new double[m_isRock.Length];
+            HasVents = hasVents;
+            if (hasVents)
+            {
+                AddVents(new Random(seed * 31 + 7)); //not the one used above, so that there is the same rock with or without vents
+            }
+        }
+
+        /// <summary>
+        /// Each part of the sea floor has one vent, somewhere near its middle. Warm water rises from it, and cools on the way.
+        /// </summary>
+        private void AddVents(Random random)
+        {
+            int count = Math.Max(1, Width / Rules.ColumnsForEachVent);
+            for (int i = 0; i < count; i++)
+            {
+                int middle = (int)(Width * (i + 0.15 + 0.7 * random.NextDouble()) / count);
+                for (int x = Math.Max(1, middle - Rules.VentReach); x <= Math.Min(Width - 1, middle + Rules.VentReach); x++)
+                {
+                    double off = (double)(x - middle) / Rules.VentReach;
+                    m_vents[x] += 1 - off * off;
+                }
+            }
+            for (int x = 1; x < Width; x++)
+            {
+                for (int y = m_floor[x]; y > 0 && IsOpen(x, y); y--)
+                {
+                    m_warmth[y * m_stride + x] = m_vents[x] * Math.Pow(2, -(m_floor[x] - y) / Rules.WarmthHalvesEvery);
+                }
+            }
+        }
+
+        /// <summary>
+        /// How warm the water is, as a share of the most from one vent, if no gill is in the way
+        /// </summary>
+        public double WarmthAt(int x, int y)
+        {
+            return m_warmth[y * m_stride + x];
+        }
+
+        /// <summary>
+        /// How much warmth rises from the floor of a column, as the same kind of share
+        /// </summary>
+        public double VentAt(int x)
+        {
+            return m_vents[x];
+        }
+
+        /// <summary>
+        /// The last open row in a column, just above the sea floor
+        /// </summary>
+        public int Floor(int x)
+        {
+            return m_floor[x];
         }
 
         private void RaiseFloor(Random random)

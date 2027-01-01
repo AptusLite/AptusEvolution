@@ -24,12 +24,12 @@ namespace Evolution
     /// </summary>
     public static class Colours
     {
-        //In the order of CellType:                       Leaf      Mouth     Tail      Spike     Shell     Eye       Plain
-        private static readonly int[] s_cells = {         0x6FBF4B, 0xF0A08A, 0x8FA6E8, 0xF4EBD6, 0x8C8478, 0xFDFDF6, 0x5FC9CF };
+        //In the order of CellType:                       Leaf      Mouth     Tail      Spike     Shell     Eye       Plain     Gill
+        private static readonly int[] s_cells = {         0x6FBF4B, 0xF0A08A, 0x8FA6E8, 0xF4EBD6, 0x8C8478, 0xFDFDF6, 0x5FC9CF, 0xE03A52 };
         public const int FOOD = 0xB27650;
 
-        //In the order of WayOfLife:                      Plant     Scavenger Grazer    Hunter
-        private static readonly int[] s_waysOfLife = {    0x7CC35A, 0xD9705F, 0xE6A04B, 0xF4EBD6 };
+        //In the order of WayOfLife:                      Plant     Scavenger Grazer    Hunter    Ventling
+        private static readonly int[] s_waysOfLife = {    0x7CC35A, 0xD9705F, 0xE6A04B, 0xF4EBD6, 0x9B7BF0 };
 
         /// <summary>
         /// When a cell is too small to draw as more than a dot, it has the colour of its skin as well

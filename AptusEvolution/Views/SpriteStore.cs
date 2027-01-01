@@ -53,8 +53,9 @@ namespace Evolution
         private static readonly int[] s_cellSizes = { 8, 16, 32, 64 };
         private const int FOOD_LOOKS = 4;
 
-        //A body is known by its species and which cells it has. Tails and food are not part of any, and use these
+        //A body is known by its species and which cells it has. Tails, plumes and food are not part of any, and use these
         private static readonly object s_tail = new object();
+        private static readonly object s_plume = new object();
         private static readonly object s_food = new object();
 
         private readonly record struct Key(object Subject, ulong Detail, int CellSize);
@@ -121,6 +122,11 @@ namespace Evolution
             return Find(new Key(s_tail, (ulong)(phase & (BodyArt.TAIL_PHASES - 1)), CellSizeFor(scale)), null, 0);
         }
 
+        public Sprite Plume(int phase, double scale)
+        {
+            return Find(new Key(s_plume, (ulong)(phase & (BodyArt.TAIL_PHASES - 1)), CellSizeFor(scale)), null, 0);
+        }
+
         public Sprite Food(int look, double scale)
         {
             return Find(new Key(s_food, (ulong)(look & (FOOD_LOOKS - 1)), CellSizeFor(scale)), null, 0);
@@ -168,6 +174,10 @@ namespace Evolution
             {
                 bounds = new Rect(-0.8, -0.5, 1.6, BodyArt.TAIL_LENGTH + 0.6);
             }
+            else if (work.Key.Subject == s_plume)
+            {
+                bounds = new Rect(-BodyArt.PLUME_LENGTH, -BodyArt.PLUME_LENGTH - 0.2, 2 * BodyArt.PLUME_LENGTH, BodyArt.PLUME_LENGTH + 0.4);
+            }
             else if (work.Key.Subject == s_food)
             {
                 bounds = new Rect(-0.7, -0.5, 1.4, 1);
@@ -192,6 +202,10 @@ namespace Evolution
                 if (work.Key.Subject == s_tail)
                 {
                     BodyArt.DrawTail(drawing, origin, size, (int)work.Key.Detail);
+                }
+                else if (work.Key.Subject == s_plume)
+                {
+                    BodyArt.DrawPlume(drawing, origin, size, (int)work.Key.Detail);
                 }
                 else if (work.Key.Subject == s_food)
                 {

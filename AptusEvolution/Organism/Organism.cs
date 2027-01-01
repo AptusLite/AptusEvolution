@@ -24,7 +24,7 @@ namespace Evolution.Replicator
     /// <summary>
     /// Where an organism gets its energy. Worked out from what it has really eaten, and not from its shape.
     /// </summary>
-    public enum WayOfLife { Plant, Scavenger, Grazer, Hunter }
+    public enum WayOfLife { Plant, Scavenger, Grazer, Hunter, Ventling }
 
     public class Organism
     {

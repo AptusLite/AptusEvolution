@@ -42,12 +42,14 @@
                 <LineBreak/>
                 It is governed by the following rules, and these rules only: <LineBreak/>
                 # Light falls from the top of the world, and fades with depth. Leaves take it, and shade whatever is below them<LineBreak/>
-                # Nothing can pass through rock, and light stops at it. Each world has its own sea floor and ledges<LineBreak/>
+                # Warm water rises from vents in the sea floor, and cools on the way up. Gills take its warmth, and leave less for whatever is above them<LineBreak/>
+                # Nothing can pass through rock, and light and warmth stop at it. Each world has its own sea floor and ledges<LineBreak/>
                 # Food is what the dead leave behind, and slowly sinks, until it lands on rock or other food. None falls from above unless you turn that on in Settings. Each item gives 4 energy points to the organism that eats it<LineBreak/>
                 # Life begins as ten identical single leaves. Everything else has to evolve<LineBreak/>
-                # Organisms grow from a genetic code, which places six types of cell:<LineBreak/>
+                # Organisms grow from a genetic code, which places seven types of cell:<LineBreak/>
                 ## Leaf: makes energy from light<LineBreak/>
-                ## Mouth: eats food, and bites leaves. It must then digest before it can eat again<LineBreak/>
+                ## Gill: makes energy from warm water<LineBreak/>
+                ## Mouth: eats food, and bites leaves and gills. It must then digest before it can eat again<LineBreak/>
                 ## Tail: pushes the organism forwards, if there is clear water behind it<LineBreak/>
                 ## Spike: destroys the cells it touches, except shells. Two spikes destroy each other<LineBreak/>
                 ## A mouth that touches a spike of its own body catches what the spike destroys<LineBreak/>
