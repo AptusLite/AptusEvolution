@@ -17,7 +17,7 @@
 namespace Evolution.Replicator
 {
     /// <summary>
-    /// How an organism uses its tails: straight ahead, turning back at the edge of the world, or wandering, or not at all
+    /// Which way an organism swims: always setting off in one direction, or wandering, or not at all. A lopsided body will veer off in any case
     /// </summary>
     public enum Movement { LEFT, UP, DOWN, RIGHT, RANDOM, NONE }
 }

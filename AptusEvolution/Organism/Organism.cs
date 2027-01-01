@@ -17,6 +17,7 @@
 using Evolution.World;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Evolution.Replicator
 {
@@ -61,8 +62,12 @@ namespace Evolution.Replicator
         private readonly double m_lifeSpan;
         private double m_distanceOwed;      //builds up each step, as most organisms move less than a square a step
         private int m_stepsSinceTurn;
-        private int m_headingX;
-        private int m_headingY;
+        private double m_turnOwed;          //likewise, in quarter turns to the right
+        private double m_turnEachSquare;    //how much a lopsided body veers
+        private bool m_hasSetOff;
+
+        //Quarter turns to the right from facing up, which is how the body is laid out in the genetic code. It swims the way it faces
+        private int m_facing;
         private bool m_isReacting;
 
         private readonly double[] m_energyFrom = new double[s_waysOfLife];
@@ -101,13 +106,13 @@ namespace Evolution.Replicator
                 Cells.Add(GrowCell(index));
             }
             BodyHasChanged();
-            SetHeading(geneticCode.Movement);
         }
 
         private Cell GrowCell(int index)
         {
             GeneticCode.GrownCell cell = GeneticCode.Cells[index];
-            return new Cell(this, index, cell.Type, X + cell.X, Y + cell.Y);
+            (int across, int down) = Turned(cell.X, cell.Y);
+            return new Cell(this, index, cell.Type, X + across, Y + down);
         }
 
         private void BodyHasChanged()
@@ -133,49 +138,132 @@ namespace Evolution.Replicator
             {
                 Upkeep *= Math.Pow(Cells.Count, -Rules.SizeSaving);
             }
-            Speed = tails == 0 ? 0 : Math.Min(Rules.MAX_SPEED, 2 * tails / weight);
-        }
-
-        private void SetHeading(Movement movement)
-        {
-            if (movement == Movement.RANDOM)
+            Speed = 0;
+            m_turnEachSquare = 0;
+            if (tails > 0)
             {
-                movement = (Movement)Chance.Next(0, 4); //any of the four directions
+                UseTails(weight);
             }
-            m_headingX = movement == Movement.RIGHT ? 1 : movement == Movement.LEFT ? -1 : 0;
-            m_headingY = movement == Movement.DOWN ? 1 : movement == Movement.UP ? -1 : 0; //the top of the world is row 0
         }
 
         /// <summary>
-        /// Grow a step older, and move if it can
+        /// Work out how well it swims. A tail needs clear water behind it, and a push that is off centre is partly wasted on turning the body.
+        /// </summary>
+        private void UseTails(double weight)
+        {
+            List<GeneticCode.GrownCell> body = Cells.ConvertAll(cell => GeneticCode.Cells[cell.Index]);
+            List<GeneticCode.GrownCell> tails = body.FindAll(tail => tail.Type == CellType.Tail &&
+                !body.Exists(cell => cell.X == tail.X && cell.Y > tail.Y && cell.Type != CellType.Tail));
+            if (tails.Count == 0)
+            {
+                return;
+            }
+            int width = body.Select(cell => cell.X).Distinct().Count();
+            double centre = body.Sum(cell => cell.X * Rules.Weight[(int)cell.Type]) / weight;
+            double offCentre = tails.Average(tail => tail.X) - centre;
+            double resistance = weight * Rules.WeightResistance + width * Rules.WaterResistance;
+            Speed = Math.Min(Rules.MAX_SPEED, 2 * tails.Count / resistance / (1 + Rules.OffCentreWaste * Math.Abs(offCentre)));
+            m_turnEachSquare = -Rules.OffCentreTurning * offCentre; //pushing on the right turns it to the left
+        }
+
+        /// <summary>
+        /// Where a cell is from the first one, for the way the body is facing
+        /// </summary>
+        private (int Across, int Down) Turned(int across, int down)
+        {
+            switch (m_facing)
+            {
+                case 1: return (-down, across);
+                case 2: return (-across, -down);
+                case 3: return (down, -across);
+                default: return (across, down);
+            }
+        }
+
+        /// <summary>
+        /// Swing the whole body round its first cell. Near the edge of the world, it is nudged back in.
+        /// </summary>
+        private void Face(int facing, int worldWidth, int worldHeight)
+        {
+            m_facing = facing & 3;
+            foreach (Cell cell in Cells)
+            {
+                GeneticCode.GrownCell own = GeneticCode.Cells[cell.Index];
+                (int across, int down) = Turned(own.X, own.Y);
+                cell.X = X + across;
+                cell.Y = Y + down;
+            }
+            int left = Cells.Min(cell => cell.X);
+            int right = Cells.Max(cell => cell.X);
+            int top = Cells.Min(cell => cell.Y);
+            int bottom = Cells.Max(cell => cell.Y);
+            Shift(left < 1 ? 1 - left : Math.Min(0, worldWidth - 1 - right), top < 1 ? 1 - top : Math.Min(0, worldHeight - 1 - bottom));
+        }
+
+        private void Shift(int across, int down)
+        {
+            X += across;
+            Y += down;
+            foreach (Cell cell in Cells)
+            {
+                cell.X += across;
+                cell.Y += down;
+            }
+        }
+
+        private void SetOff(int worldWidth, int worldHeight)
+        {
+            m_hasSetOff = true;
+            m_stepsSinceTurn = 0;
+            switch (GeneticCode.Movement)
+            {
+                case Movement.UP: Face(0, worldWidth, worldHeight); break;
+                case Movement.RIGHT: Face(1, worldWidth, worldHeight); break;
+                case Movement.DOWN: Face(2, worldWidth, worldHeight); break;
+                case Movement.LEFT: Face(3, worldWidth, worldHeight); break;
+                case Movement.RANDOM: Face(Chance.Next(0, 4), worldWidth, worldHeight); break;
+            }
+        }
+
+        /// <summary>
+        /// Grow a step older, and swim if it can
         /// </summary>
         public void Move(int worldWidth, int worldHeight)
         {
             Age++;
-            if (Speed == 0 || (m_headingX == 0 && m_headingY == 0))
+            if (Speed == 0 || (GeneticCode.Movement == Movement.NONE && !m_isReacting))
             {
                 return;
             }
-            if (GeneticCode.Movement == Movement.RANDOM && ++m_stepsSinceTurn >= GeneticCode.TurnSteps)
+            bool isTimeToTurn = GeneticCode.Movement == Movement.RANDOM && ++m_stepsSinceTurn >= GeneticCode.TurnSteps;
+            if (isTimeToTurn || !m_hasSetOff)
             {
-                m_stepsSinceTurn = 0;
-                SetHeading(Movement.RANDOM);
+                SetOff(worldWidth, worldHeight);
             }
             for (m_distanceOwed += Speed; m_distanceOwed >= 1; m_distanceOwed--)
             {
                 if (WouldLeaveWorld(worldWidth, worldHeight))
                 {
-                    m_headingX = -m_headingX;
-                    m_headingY = -m_headingY;
+                    Face(m_facing + 2, worldWidth, worldHeight);
                     continue;
                 }
-                X += m_headingX;
-                Y += m_headingY;
-                foreach (Cell cell in Cells)
+                (int across, int down) = Ahead;
+                Shift(across, down);
+                m_turnOwed += m_turnEachSquare;
+                if (Math.Abs(m_turnOwed) >= 1)
                 {
-                    cell.X += m_headingX;
-                    cell.Y += m_headingY;
+                    int turn = Math.Sign(m_turnOwed);
+                    m_turnOwed -= turn;
+                    Face(m_facing + turn, worldWidth, worldHeight);
                 }
+            }
+        }
+
+        private (int Across, int Down) Ahead
+        {
+            get
+            {
+                return Turned(0, -1);
             }
         }
 
@@ -193,52 +281,54 @@ namespace Evolution.Replicator
         public void React(int across, int down, int worldWidth, int worldHeight)
         {
             m_isReacting = true;
+            m_hasSetOff = true;
             m_stepsSinceTurn = 0;
             if (across == 0 && down == 0)
             {
                 return; //already there, so carry on
             }
             bool isAcrossFirst = Math.Abs(across) >= Math.Abs(down);
-            if (!TryHeading(isAcrossFirst ? across : 0, isAcrossFirst ? 0 : down, worldWidth, worldHeight) &&
-                !TryHeading(isAcrossFirst ? 0 : across, isAcrossFirst ? down : 0, worldWidth, worldHeight))
+            if (!TryFacing(isAcrossFirst ? across : 0, isAcrossFirst ? 0 : down, worldWidth, worldHeight) &&
+                !TryFacing(isAcrossFirst ? 0 : across, isAcrossFirst ? down : 0, worldWidth, worldHeight))
             {
                 int side = Chance.Next(0, 2) == 0 ? -1 : 1; //up against the edge, so slip along it
-                TryHeading(isAcrossFirst ? 0 : side, isAcrossFirst ? side : 0, worldWidth, worldHeight);
+                TryFacing(isAcrossFirst ? 0 : side, isAcrossFirst ? side : 0, worldWidth, worldHeight);
             }
         }
 
         /// <summary>
         /// Returns false if this is no direction at all, or the edge of the world is in the way
         /// </summary>
-        private bool TryHeading(int across, int down, int worldWidth, int worldHeight)
+        private bool TryFacing(int across, int down, int worldWidth, int worldHeight)
         {
             if (across == 0 && down == 0)
             {
                 return false;
             }
-            m_headingX = Math.Sign(across);
-            m_headingY = Math.Sign(down);
+            int facing = across > 0 ? 1 : across < 0 ? 3 : down > 0 ? 2 : 0;
+            if (facing != m_facing)
+            {
+                m_turnOwed = 0;
+                Face(facing, worldWidth, worldHeight);
+            }
             return !WouldLeaveWorld(worldWidth, worldHeight);
         }
 
         /// <summary>
-        /// There is nothing in sight to react to, so go back to moving as usual. For one that does not move by itself, that means to lie in wait.
+        /// There is nothing in sight to react to, so carry on the same way, and wander as usual. For one that does not move by itself, that means to lie in wait.
         /// </summary>
         public void StopReacting()
         {
-            if (m_isReacting)
-            {
-                m_isReacting = false;
-                SetHeading(GeneticCode.Movement);
-            }
+            m_isReacting = false;
         }
 
         private bool WouldLeaveWorld(int worldWidth, int worldHeight)
         {
+            (int across, int down) = Ahead;
             foreach (Cell cell in Cells)
             {
-                int x = cell.X + m_headingX;
-                int y = cell.Y + m_headingY;
+                int x = cell.X + across;
+                int y = cell.Y + down;
                 if (x <= 0 || y <= 0 || x >= worldWidth || y >= worldHeight)
                 {
                     return true;

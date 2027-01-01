@@ -44,10 +44,15 @@ namespace Evolution.World
         public static int LifeSpan = 2500;               //steps, for a single cell
         public static double LongerLives = 0.5;          //larger bodies live longer, as in nature: here, by the square root of their size
         public static int SeedDistance = 12;             //how far from its parent a child can start, in squares
+        public static double WaterResistance = 1;        //for each square of a body's width, as it is the front that pushes the water aside
+        public static double WeightResistance = 0.5;     //for each unit of weight
+        public static double OffCentreWaste = 2;         //how much of a push is lost if it is off centre
+        public static double OffCentreTurning = 0.2;     //quarter turns for each square swum, and each square that the push is off centre
         public const double MAX_SPEED = 2;               //squares a step. Cells reach one square, so at this speed nothing is skipped
         public const int MAX_CELLS = 64;
 
         public static int PartPercent = 8;               //mutations that name a piece of the body, so that it can be used again
+        public static bool PartsCanMirror = true;        //lets mutations grow a part on both sides of the body
         public static int Sight = 12;                    //how far an eye sees, in squares across plus squares down. 0 makes every eye blind
         public static int LookEvery = 10;                //steps
 

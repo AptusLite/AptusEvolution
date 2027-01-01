@@ -32,6 +32,7 @@ namespace Evolution.Replicator
     ///
     /// A body can use parts, which come after it:  M>1>1>E,TvS  has a part, TvS, and grows it twice. What follows a part is placed from where
     /// the part began, so parts hang from the body like legs. Changing a part changes every copy of it.
+    /// 4, 5 and 6 are also parts 1, 2 and 3, but grown on both sides of the body, each the mirror image of the other.
     ///
     /// Then come the movement, the steps taken before a wanderer turns, and the chance of a mutation at each birth, in percent,
     /// and last, the reactions to what it sees (see Reactions).
@@ -84,6 +85,26 @@ namespace Evolution.Replicator
                 get
                 {
                     return char.IsDigit(Letter);
+                }
+            }
+
+            /// <summary>
+            /// Which part it is, from 1
+            /// </summary>
+            public int Part
+            {
+                get
+                {
+                    int number = Letter - '0';
+                    return number > MAX_PARTS ? number - MAX_PARTS : number;
+                }
+            }
+
+            public bool IsMirrored
+            {
+                get
+                {
+                    return IsPart && Letter - '0' > MAX_PARTS;
                 }
             }
         }
@@ -191,11 +212,11 @@ namespace Evolution.Replicator
         private static List<GrownCell> Grow(List<List<Gene>> sections)
         {
             List<GrownCell> cells = new List<GrownCell>();
-            GrowSection(sections, 0, 0, 0, cells, new HashSet<(int, int)>());
+            GrowSection(sections, 0, 0, 0, false, cells, new HashSet<(int, int)>());
             return cells;
         }
 
-        private static void GrowSection(List<List<Gene>> sections, int section, int x, int y, List<GrownCell> cells, HashSet<(int, int)> taken)
+        private static void GrowSection(List<List<Gene>> sections, int section, int x, int y, bool isMirrored, List<GrownCell> cells, HashSet<(int, int)> taken)
         {
             foreach (Gene gene in sections[section])
             {
@@ -209,18 +230,69 @@ namespace Evolution.Replicator
                 }
                 if (gene.IsPart)
                 {
-                    int part = gene.Letter - '0';
-                    if (section == 0 && part > 0 && part < sections.Count) //parts do not contain parts
+                    if (section == 0 && gene.Part > 0 && gene.Part < sections.Count) //parts do not contain parts
                     {
-                        GrowSection(sections, part, x, y, cells, taken);
+                        GrowSection(sections, gene.Part, x, y, gene.IsMirrored, cells, taken);
                     }
                     continue;
                 }
-                bool touchesBody = cells.Count == 0 || taken.Contains((x - 1, y)) || taken.Contains((x + 1, y)) || taken.Contains((x, y - 1)) || taken.Contains((x, y + 1));
-                if (touchesBody && cells.Count < Rules.MAX_CELLS && taken.Add((x, y)))
+                GrowCell(gene, x, y, cells, taken);
+                if (isMirrored) //straight away, so that the young are as balanced as the old
                 {
-                    cells.Add(new GrownCell((CellType)LETTERS.IndexOf(gene.Letter), x, y));
+                    GrowCell(gene, -x, y, cells, taken);
                 }
+            }
+        }
+
+        private static void GrowCell(Gene gene, int x, int y, List<GrownCell> cells, HashSet<(int, int)> taken)
+        {
+            bool touchesBody = cells.Count == 0 || taken.Contains((x - 1, y)) || taken.Contains((x + 1, y)) || taken.Contains((x, y - 1)) || taken.Contains((x, y + 1));
+            if (touchesBody && cells.Count < Rules.MAX_CELLS && taken.Add((x, y)))
+            {
+                cells.Add(new GrownCell((CellType)LETTERS.IndexOf(gene.Letter), x, y));
+            }
+        }
+
+        /// <summary>
+        /// How many kinds of cell it has
+        /// </summary>
+        public int KindsOfCell
+        {
+            get
+            {
+                return Cells.Select(cell => cell.Type).Distinct().Count();
+            }
+        }
+
+        /// <summary>
+        /// Whether its left and right sides mirror each other. That says little of a body with only a few cells, or one that is a single line.
+        /// </summary>
+        public bool IsSymmetrical
+        {
+            get
+            {
+                const int FEWEST_CELLS = 4;
+                int left = Cells.Min(cell => cell.X);
+                int right = Cells.Max(cell => cell.X);
+                if (Cells.Count < FEWEST_CELLS || left == right)
+                {
+                    return false;
+                }
+                HashSet<(CellType, int, int)> cells = Cells.Select(cell => (cell.Type, cell.X, cell.Y)).ToHashSet();
+                return Cells.All(cell => cells.Contains((cell.Type, left + right - cell.X, cell.Y)));
+            }
+        }
+
+        /// <summary>
+        /// Whether what it eats, sees and hunts with is nearer to its front than its tails are
+        /// </summary>
+        public bool HasHead
+        {
+            get
+            {
+                IEnumerable<int> tails = Cells.Where(cell => cell.Type == CellType.Tail).Select(cell => cell.Y);
+                IEnumerable<int> others = Cells.Where(cell => cell.Type == CellType.Mouth || cell.Type == CellType.Eye || cell.Type == CellType.Spike).Select(cell => cell.Y);
+                return tails.Any() && others.Any() && others.Average() < tails.Average(); //the front is row 0 and up
             }
         }
 
@@ -331,13 +403,12 @@ namespace Evolution.Replicator
             List<Gene> body = sections[0];
             for (int part = sections.Count - 1; part > 0; part--)
             {
-                char number = (char)('0' + part);
-                if (!body.Exists(gene => gene.Letter == number))
+                if (!body.Exists(gene => gene.IsPart && gene.Part == part))
                 {
                     sections.RemoveAt(part);
                     for (int i = 0; i < body.Count; i++)
                     {
-                        if (body[i].IsPart && body[i].Letter > number)
+                        if (body[i].IsPart && body[i].Part > part)
                         {
                             body[i] = new Gene(body[i].Arrows, (char)(body[i].Letter - 1));
                         }
@@ -380,12 +451,17 @@ namespace Evolution.Replicator
         }
 
         /// <summary>
-        /// Any type of cell, or any of this many parts
+        /// Any type of cell, or any of this many parts, either as they are or mirrored
         /// </summary>
         private static char RandomLetter(int parts)
         {
-            int choice = Chance.Next(0, TYPES_IN_USE + parts);
-            return choice < TYPES_IN_USE ? LETTERS[choice] : (char)('1' + choice - TYPES_IN_USE);
+            int choice = Chance.Next(0, TYPES_IN_USE + (Rules.PartsCanMirror ? 2 * parts : parts));
+            if (choice < TYPES_IN_USE)
+            {
+                return LETTERS[choice];
+            }
+            int part = choice - TYPES_IN_USE;
+            return (char)('1' + (part < parts ? part : part - parts + MAX_PARTS));
         }
 
         private static void SwapCell(List<Gene> genes, int parts)
