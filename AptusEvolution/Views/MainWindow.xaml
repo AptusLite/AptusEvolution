@@ -24,6 +24,7 @@
         <Menu Grid.Row="0" >
             <MenuItem Header="Menu">
                 <MenuItem Header="Organism Viewer" Command="{Binding OrganismViewerCommand}" ></MenuItem>
+                <MenuItem Header="Tree of Life" Click="TreeOfLife_Click"></MenuItem>
                 <CheckBox Content="Sound" IsChecked="{Binding Sound}"/>
                 <MenuItem Header="About" Command="{Binding AboutCommand}" ></MenuItem>
                 <MenuItem Header="Exit"  Click="Exit_Click"></MenuItem>

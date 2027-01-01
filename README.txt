@@ -29,6 +29,8 @@ It is governed by the following rules, and these rules only:
 
 Nothing in the program describes a plant, a scavenger, a grazer or a hunter, or tells anything to chase or flee. The counts on screen only report where each organism gets its energy.
 
+To see how they came to be, open Tree of Life in the menu. Each line is a species, and each branch is the mutation that began it. Click a line to light up its ancestors, back to the first leaf.
+
 Those are the rules, everything is governed by them. Their numbers are in AptusEvolution/World/Rules.cs and App.config, if you would like to experiment.
 
 Please See video of Aptus Evolution:

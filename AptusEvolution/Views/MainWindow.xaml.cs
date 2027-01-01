@@ -90,6 +90,25 @@ namespace Evolution
             this.Dispatcher.Invoke(new Action<double, double>(UpdatePetriDishSize), x, y);
         }
 
+        private TreeViewer m_treeViewer;    //null if it is not open
+
+        private void TreeOfLife_Click(object sender, RoutedEventArgs e)
+        {
+            if (m_treeViewer == null)
+            {
+                m_treeViewer = new TreeViewer((EnvironmentViewModel)DataContext);
+                m_treeViewer.Closed += (viewer, args) => m_treeViewer = null;
+                m_treeViewer.Show();
+            }
+            m_treeViewer.Activate();
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            base.OnClosed(e);
+            m_treeViewer?.Close();
+        }
+
         private void Exit_Click(object sender, RoutedEventArgs e)
         {
             this.Close();

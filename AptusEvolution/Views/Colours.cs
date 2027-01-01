@@ -20,13 +20,16 @@ using System.Windows.Media;
 namespace Evolution
 {
     /// <summary>
-    /// The colour of each type of cell, and of food
+    /// The colour of each type of cell, of food, and of each way of life
     /// </summary>
     public static class Colours
     {
         //In the order of CellType:                       Leaf      Mouth     Tail      Spike     Shell     Eye       Plain
         private static readonly int[] s_cells = {         0x35D04A, 0xFF9A1F, 0x4A8CFF, 0xFFFFFF, 0x9AA0A8, 0xFF50E0, 0x00FFFF };
         public const int FOOD = 0xB01818;
+
+        //In the order of WayOfLife:                      Plant     Scavenger Grazer    Hunter
+        private static readonly int[] s_waysOfLife = {    0x35D04A, 0xE04848, 0xFF9A1F, 0xFFFFFF };
 
         public static int Of(CellType type)
         {
@@ -36,6 +39,11 @@ namespace Evolution
         public static Brush BrushOf(CellType type)
         {
             return BrushOf(Of(type));
+        }
+
+        public static Brush BrushOf(WayOfLife wayOfLife)
+        {
+            return BrushOf(s_waysOfLife[(int)wayOfLife]);
         }
 
         public static Brush BrushOf(int colour)

@@ -16,6 +16,7 @@
 
 using Evolution.Replicator;
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.ComponentModel;
@@ -51,6 +52,9 @@ namespace Evolution
         private const int FAST_FORWARD_UPDATE_MILLISECONDS = 100;
         private const int CENSUS_MILLISECONDS = 250;    //any faster is hard to read
         private readonly object m_lockStateObject = new object();
+        private readonly object m_lockWorld = new object();     //held during a step, and while looking at the tree of life
+
+        public record TreeView(TreeOfLife Tree, IReadOnlyList<TreeOfLife.Branch> Rows, long Step);
 
 
         //constructor
@@ -301,8 +305,9 @@ namespace Evolution
         { 
             try
             {
-                SimulationEnvironment = new World.Environment();
-                SimulationEnvironment.PopulateDefaultNumbersOfOrganismsAndFoodAtStart();
+                World.Environment environment = new World.Environment();
+                environment.PopulateDefaultNumbersOfOrganismsAndFoodAtStart();
+                SimulationEnvironment = environment;
                 DateTime dt;
                 DateTime nextUpdate = DateTime.MinValue;
                 DateTime nextCensus = DateTime.MinValue;
@@ -326,7 +331,10 @@ namespace Evolution
 
                     dt = DateTime.Now;              //Time start of this frame
 
-                    SimulationEnvironment.Step();   //All Organisms perform their next step.
+                    lock (m_lockWorld)
+                    {
+                        SimulationEnvironment.Step();   //All Organisms perform their next step.
+                    }
 
                     bool hasExtinctionOccured = SimulationEnvironment.OrganismCount == 0;
 
@@ -376,6 +384,18 @@ namespace Evolution
             catch(Exception ex)
             {
                 Debug.WriteLine(ex.Message, ex.StackTrace);
+            }
+        }
+
+        /// <summary>
+        /// The tree of life as it is now, or null if there has been no life yet. This waits for the world to finish a step.
+        /// </summary>
+        public TreeView LookAtTree(int atLeast, bool isLivingOnly)
+        {
+            lock (m_lockWorld)
+            {
+                World.Environment environment = SimulationEnvironment;
+                return environment == null ? null : new TreeView(environment.Tree, environment.Tree.Look(atLeast, isLivingOnly, environment.Organisms), environment.CurrentStep);
             }
         }
 

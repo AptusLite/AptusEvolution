@@ -62,6 +62,8 @@
                 # Nothing can harm an organism more than twice its own size<LineBreak/>
                 # Organisms die when they run out of energy or cells, or of old age. Their cells become food, holding any energy they had stored<LineBreak/>
                 <LineBreak/>
+                To see how organisms came to be, open Tree of Life in the menu. Click a line to light up its ancestors, back to the first leaf<LineBreak/>
+                <LineBreak/>
                 Those are the rules, everything is governed by them.
             </TextBlock>
             </ScrollViewer>
