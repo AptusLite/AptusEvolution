@@ -33,6 +33,8 @@ namespace Evolution.Replicator
         //This way, only the ancestors of living organisms are kept (and those of the last to die, for the Organism Viewer)
         public Organism Parent { get; }
 
+        public Species Species { get; set; }    //set by the tree of life when it is born
+
         public GeneticCode GeneticCode { get; }
         public int GenerationCount { get; }
         public int MutationCount { get; }

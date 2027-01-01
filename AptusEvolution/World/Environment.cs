@@ -72,6 +72,8 @@ namespace Evolution.World
         private readonly PriorityQueue<Food, long> m_foodByExpiry = new PriorityQueue<Food, long>();
         private readonly List<Food> m_foods = new List<Food>(); //may include some that has gone, until it next sinks
 
+        public TreeOfLife Tree { get; } = new TreeOfLife();
+
         public int FoodCount { get; private set; }
         public int HighestGenerationCount { get; private set; }
 
@@ -125,6 +127,7 @@ namespace Evolution.World
         public void AddOrganism(Organism organism)
         {
             m_organisms.Add(organism);
+            Tree.Born(organism, CurrentStep);
             HighestGenerationCount = Math.Max(HighestGenerationCount, organism.GenerationCount);
         }
 
@@ -160,6 +163,7 @@ namespace Evolution.World
                 LookAndReact();
             }
             LiveDieAndReplicate();
+            Tree.Record(CurrentStep);
             ClearCells();
         }
 
@@ -452,6 +456,7 @@ namespace Evolution.World
                         cell.IsDestroyed = true;
                         LeaveFood(cell, organism.EnergyInCell, null);
                     }
+                    Tree.Died(organism, CurrentStep);
                     organism.Die();
                     lastToDie = organism;
                     continue;
