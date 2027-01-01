@@ -12,12 +12,15 @@ It is governed by the following rules, and these rules only:
 	# Organisms grow from a genetic code, which places six types of cell:
 	## Leaf 'green' makes energy from light
 	## Mouth 'orange' eats food, and bites leaves. It must then digest before it can eat again
-	## Tail 'blue' moves the organism. Heavier bodies move more slowly
+	## Tail 'blue' pushes the organism forwards, if there is clear water behind it
 	## Spike 'white' destroys the cells it touches, except shells. Two spikes destroy each other
 	## A mouth that touches a spike of its own body catches what the spike destroys
 	## Shell 'grey' cannot be harmed, but is heavy
 	## Eye 'pink' sees what is nearby
 	# The code can name a part and use it many times. M>1>1,TvS is a mouth with two copies of a tail and spike. Changing a part changes every copy
+	# Parts can also be grown on both sides of the body at once. 4, 5 and 6 are parts 1, 2 and 3 with their mirror images
+	# Organisms face the way they swim. Heavy bodies are slower, and so are wide ones, as the water resists them
+	# A push that is off centre is partly wasted, and turns the body as it swims
 	# A child is born with the first two cells of its code, and grows the rest as it can afford them
 	# The code also lists reactions, such as S-F+ : get away from spikes (S-), and if there are none, go to food (F+). They only matter to those that can see and move
 	# Every cell costs energy to grow and to keep alive. Large bodies need a little less for each cell, and live longer
@@ -27,7 +30,7 @@ It is governed by the following rules, and these rules only:
 	# Nothing can harm an organism more than twice its own size
 	# Organisms die when they run out of energy or cells, or of old age. Their cells become food, holding any energy they had stored
 
-Nothing in the program describes a plant, a scavenger, a grazer or a hunter, or tells anything to chase or flee. The counts on screen only report where each organism gets its energy.
+Nothing in the program describes a plant, a scavenger, a grazer or a hunter, tells anything to chase or flee, or favours heads or symmetry. The counts on screen only report where each organism gets its energy.
 
 To see how they came to be, open Tree of Life in the menu. Each line is a species, and each branch is the mutation that began it. Click a line to light up its ancestors, back to the first leaf.
 
