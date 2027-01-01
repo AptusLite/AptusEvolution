@@ -37,7 +37,7 @@ namespace Evolution.World
         public static string FirstLife { get; set; } = "L";
         private const int FIRST_TURN_STEPS = 120;
         public static int FirstMutationPercent { get; set; } = 20;
-        private const string FIRST_REACTIONS = "F+";    //does nothing without an eye, but makes the first eye worth having
+        public static string FirstReactions { get; set; } = "F+";    //does nothing without an eye, but makes the first eye worth having
 
         private const int MIN_WORLD_SIZE = 20;
         private const int TRIES_TO_PLACE_CHILD = 10;
@@ -110,7 +110,7 @@ namespace Evolution.World
 
         public void PopulateDefaultNumbersOfOrganismsAndFoodAtStart()
         {
-            GeneticCode code = new GeneticCode(FirstLife, Movement.RANDOM, FIRST_TURN_STEPS, FirstMutationPercent, new Reactions(FIRST_REACTIONS));
+            GeneticCode code = new GeneticCode(FirstLife, Movement.RANDOM, FIRST_TURN_STEPS, FirstMutationPercent, new Reactions(FirstReactions));
             for (int i = 0; i < DefaultOrganismAmtAtStart; i++)
             {
                 //Near the surface, where there is light
@@ -240,6 +240,14 @@ namespace Evolution.World
         }
 
         /// <summary>
+        /// Nothing harms itself, its parent or its children, or anything much bigger than itself
+        /// </summary>
+        private static bool CanHarm(Organism organism, Organism victim)
+        {
+            return victim != organism && !victim.IsCloseFamily(organism) && victim.Cells.Count <= organism.Cells.Count * Rules.LargestVictim;
+        }
+
+        /// <summary>
         /// Spikes destroy the cells they touch, all at the same moment, so two spikes destroy each other
         /// </summary>
         private void UseSpikes()
@@ -258,7 +266,7 @@ namespace Evolution.World
                     {
                         for (Cell cell = m_cellsAt[square + offset]; cell != null; cell = cell.NextInSquare)
                         {
-                            if (cell.Type == CellType.Shell || cell.IsDestroyed || cell.Owner == organism || cell.Owner.IsCloseFamily(organism))
+                            if (cell.Type == CellType.Shell || cell.IsDestroyed || !CanHarm(organism, cell.Owner))
                             {
                                 continue;
                             }
@@ -347,7 +355,7 @@ namespace Evolution.World
             {
                 for (Cell cell = m_cellsAt[square + offset]; cell != null; cell = cell.NextInSquare)
                 {
-                    if (cell.Type == CellType.Leaf && !cell.IsDestroyed && cell.Owner != mouth.Owner && !cell.Owner.IsCloseFamily(mouth.Owner))
+                    if (cell.Type == CellType.Leaf && !cell.IsDestroyed && CanHarm(mouth.Owner, cell.Owner))
                     {
                         double energy = cell.Owner.LoseCell(cell);
                         mouth.Owner.Gain(energy, WayOfLife.Grazer);
@@ -449,9 +457,9 @@ namespace Evolution.World
                     continue;
                 }
                 next.Add(organism);
-                if (Rules.WoundsHeal && organism.IsWounded)
+                if (!organism.IsWhole)
                 {
-                    Heal(organism);
+                    Grow(organism);
                 }
                 if (organism.CanReplicate)
                 {
@@ -473,12 +481,12 @@ namespace Evolution.World
             }
         }
 
-        private void Heal(Organism organism)
+        private void Grow(Organism organism)
         {
-            Cell cell = organism.NextCellToHeal();
+            Cell cell = organism.NextCellToGrow();
             if (cell != null && IsInWorld(cell.X, cell.Y) && m_cellsAt[SquareOf(cell)] == null)
             {
-                organism.Heal(cell);
+                organism.Grow(cell);
                 PlaceCell(cell);
             }
         }
@@ -489,7 +497,7 @@ namespace Evolution.World
         private Organism Replicate(Organism parent)
         {
             GeneticCode code = AllowMutation ? parent.GeneticCode.ForChild() : parent.GeneticCode;
-            double left = parent.Energy - code.GrowCost;
+            double left = parent.Energy - code.BirthCost;
             if (left <= 0)
             {
                 return null;
@@ -498,9 +506,9 @@ namespace Evolution.World
             {
                 int x = parent.X + Chance.Next(-Rules.SeedDistance, Rules.SeedDistance + 1);
                 int y = parent.Y + Chance.Next(-Rules.SeedDistance, Rules.SeedDistance + 1);
-                if (code.Cells.All(cell => IsInWorld(x + cell.X, y + cell.Y) && m_cellsAt[(y + cell.Y) * m_stride + x + cell.X] == null))
+                if (code.Cells.Take(Rules.BirthCells).All(cell => IsInWorld(x + cell.X, y + cell.Y) && m_cellsAt[(y + cell.Y) * m_stride + x + cell.X] == null))
                 {
-                    parent.Spend(code.GrowCost + left / 2);
+                    parent.Spend(code.BirthCost + left / 2);
                     Organism child = new Organism(parent, code, x, y, left / 2);
                     foreach (Cell cell in child.Cells)
                     {

@@ -30,6 +30,9 @@ namespace Evolution.Replicator
     /// Several arrows in a row go back over cells already grown, so that a body can branch. A cell that would land on another,
     /// or not touch the body, is not grown, but stays in the code and may matter again after another mutation.
     ///
+    /// A body can use parts, which come after it:  M>1>1>E,TvS  has a part, TvS, and grows it twice. What follows a part is placed from where
+    /// the part began, so parts hang from the body like legs. Changing a part changes every copy of it.
+    ///
     /// Then come the movement, the steps taken before a wanderer turns, and the chance of a mutation at each birth, in percent,
     /// and last, the reactions to what it sees (see Reactions).
     ///
@@ -41,7 +44,10 @@ namespace Evolution.Replicator
         private const int TYPES_IN_USE = 6;         //all but plain cells, which no longer evolve
         private const string ARROWS = "<>^v";
         private const char DELIMITER = '|';
-        private const int PARTS = 5;
+        private const int PIECES = 5;               //body, movement, turn steps, mutation and reactions
+        private const char PART_DELIMITER = ',';
+        private const int MAX_PARTS = 3;
+        private const int LONGEST_NEW_PART = 5;     //cells
 
         public const int MIN_MUTATION_PERCENT = 1;
         public const int MAX_MUTATION_PERCENT = 30;
@@ -61,7 +67,7 @@ namespace Evolution.Replicator
             }
         }
 
-        //One cell of the code, and the arrows to follow before growing it
+        //One cell of the code, or a part named by its number, and the arrows to follow before growing it
         private readonly struct Gene
         {
             public readonly string Arrows;
@@ -71,6 +77,14 @@ namespace Evolution.Replicator
             {
                 Arrows = arrows;
                 Letter = letter;
+            }
+
+            public bool IsPart
+            {
+                get
+                {
+                    return char.IsDigit(Letter);
+                }
             }
         }
 
@@ -90,6 +104,11 @@ namespace Evolution.Replicator
         /// </summary>
         public double GrowCost { get; }
 
+        /// <summary>
+        /// The energy it takes to grow the cells that a child is born with
+        /// </summary>
+        public double BirthCost { get; }
+
         public GeneticCode(string body, Movement movement, int turnSteps, int mutationPercent, Reactions reactions)
         {
             Body = body;
@@ -97,8 +116,9 @@ namespace Evolution.Replicator
             TurnSteps = turnSteps;
             MutationPercent = mutationPercent;
             Reactions = reactions;
-            Cells = Grow(ReadGenes(body));
-            GrowCost = Cells.Sum(cell => Rules.GrowCost[(int)cell.Type]);
+            Cells = Grow(ReadSections(body));
+            GrowCost = CostOf(Cells);
+            BirthCost = CostOf(Cells.Take(Rules.BirthCells));
         }
 
         /// <summary>
@@ -106,12 +126,12 @@ namespace Evolution.Replicator
         /// </summary>
         public static GeneticCode Parse(string text)
         {
-            string[] parts = text.Split(DELIMITER);
-            if (parts.Length == PARTS && Enum.TryParse(parts[1], out Movement movement) && int.TryParse(parts[2], out int turnSteps) && int.TryParse(parts[3], out int mutationPercent))
+            string[] pieces = text.Split(DELIMITER);
+            if (pieces.Length == PIECES && Enum.TryParse(pieces[1], out Movement movement) && int.TryParse(pieces[2], out int turnSteps) && int.TryParse(pieces[3], out int mutationPercent))
             {
-                return new GeneticCode(parts[0], movement, turnSteps, mutationPercent, new Reactions(parts[4]));
+                return new GeneticCode(pieces[0], movement, turnSteps, mutationPercent, new Reactions(pieces[4]));
             }
-            return new GeneticCode(parts[0], Movement.NONE, 1, MIN_MUTATION_PERCENT, new Reactions(String.Empty));
+            return new GeneticCode(pieces[0], Movement.NONE, 1, MIN_MUTATION_PERCENT, new Reactions(String.Empty));
         }
 
         public override string ToString()
@@ -119,17 +139,30 @@ namespace Evolution.Replicator
             return Body + DELIMITER + Movement + DELIMITER + TurnSteps + DELIMITER + MutationPercent + DELIMITER + Reactions;
         }
 
-        private static List<Gene> ReadGenes(string body)
+        private static double CostOf(IEnumerable<GrownCell> cells)
+        {
+            return cells.Sum(cell => Rules.GrowCost[(int)cell.Type]);
+        }
+
+        /// <summary>
+        /// The genes of the body, and then those of each part
+        /// </summary>
+        private static List<List<Gene>> ReadSections(string body)
+        {
+            return body.Split(PART_DELIMITER).Select(ReadGenes).ToList();
+        }
+
+        private static List<Gene> ReadGenes(string section)
         {
             List<Gene> genes = new List<Gene>();
             StringBuilder arrows = new StringBuilder();
-            foreach (char character in body)
+            foreach (char character in section)
             {
                 if (ARROWS.Contains(character))
                 {
                     arrows.Append(character);
                 }
-                else if (LETTERS.Contains(character))
+                else if (LETTERS.Contains(character) || char.IsDigit(character))
                 {
                     genes.Add(new Gene(arrows.ToString(), character));
                     arrows.Clear();
@@ -138,40 +171,57 @@ namespace Evolution.Replicator
             return genes;
         }
 
-        private static string WriteGenes(List<Gene> genes)
+        private static string WriteSections(List<List<Gene>> sections)
         {
             StringBuilder body = new StringBuilder();
-            foreach (Gene gene in genes)
+            foreach (List<Gene> genes in sections)
             {
-                body.Append(gene.Arrows).Append(gene.Letter);
+                if (body.Length > 0)
+                {
+                    body.Append(PART_DELIMITER);
+                }
+                foreach (Gene gene in genes)
+                {
+                    body.Append(gene.Arrows).Append(gene.Letter);
+                }
             }
             return body.ToString();
         }
 
-        private static List<GrownCell> Grow(List<Gene> genes)
+        private static List<GrownCell> Grow(List<List<Gene>> sections)
         {
             List<GrownCell> cells = new List<GrownCell>();
-            HashSet<(int, int)> taken = new HashSet<(int, int)>();
-            int x = 0, y = 0;
-            foreach (Gene gene in genes)
+            GrowSection(sections, 0, 0, 0, cells, new HashSet<(int, int)>());
+            return cells;
+        }
+
+        private static void GrowSection(List<List<Gene>> sections, int section, int x, int y, List<GrownCell> cells, HashSet<(int, int)> taken)
+        {
+            foreach (Gene gene in sections[section])
             {
-                foreach (char arrow in gene.Arrows)
+                if (cells.Count > 0) //the first cell is always at 0,0
                 {
-                    x += arrow == '>' ? 1 : arrow == '<' ? -1 : 0;
-                    y += arrow == 'v' ? 1 : arrow == '^' ? -1 : 0;
+                    foreach (char arrow in gene.Arrows)
+                    {
+                        x += arrow == '>' ? 1 : arrow == '<' ? -1 : 0;
+                        y += arrow == 'v' ? 1 : arrow == '^' ? -1 : 0;
+                    }
+                }
+                if (gene.IsPart)
+                {
+                    int part = gene.Letter - '0';
+                    if (section == 0 && part > 0 && part < sections.Count) //parts do not contain parts
+                    {
+                        GrowSection(sections, part, x, y, cells, taken);
+                    }
+                    continue;
                 }
                 bool touchesBody = cells.Count == 0 || taken.Contains((x - 1, y)) || taken.Contains((x + 1, y)) || taken.Contains((x, y - 1)) || taken.Contains((x, y + 1));
-                if (touchesBody && !taken.Contains((x, y)))
+                if (touchesBody && cells.Count < Rules.MAX_CELLS && taken.Add((x, y)))
                 {
-                    if (cells.Count == 0)
-                    {
-                        x = y = 0;
-                    }
-                    taken.Add((x, y));
                     cells.Add(new GrownCell((CellType)LETTERS.IndexOf(gene.Letter), x, y));
                 }
             }
-            return cells;
         }
 
         /// <summary>
@@ -187,11 +237,17 @@ namespace Evolution.Replicator
         /// </summary>
         public GeneticCode Mutate()
         {
-            List<Gene> genes = ReadGenes(Body);
+            List<List<Gene>> sections = ReadSections(Body);
+            if (Chance.Next(0, 100) < Rules.PartPercent && NamePart(sections))
+            {
+                return WithBody(sections);
+            }
+            List<Gene> genes = PickSection(sections);
+            int parts = genes == sections[0] ? sections.Count - 1 : 0; //that a new cell could be instead
             int roll = Chance.Next(0, 100);
             if (roll < 30)
             {
-                SwapCell(genes);
+                SwapCell(genes, parts);
             }
             else if (roll < 50)
             {
@@ -199,15 +255,15 @@ namespace Evolution.Replicator
             }
             else if (roll < 65)
             {
-                ChangeArrow(genes);
+                ChangeArrow(genes, parts);
             }
             else if (roll < 80)
             {
-                AddCell(genes);
+                AddCell(genes, parts);
             }
             else if (roll < 95)
             {
-                RemoveCell(genes);
+                RemoveCell(genes, parts);
             }
             else if (roll < 99)
             {
@@ -217,7 +273,77 @@ namespace Evolution.Replicator
             {
                 Mirror(genes);
             }
-            return new GeneticCode(WriteGenes(genes), Movement, TurnSteps, MutationPercent, Reactions);
+            return WithBody(sections);
+        }
+
+        private GeneticCode WithBody(List<List<Gene>> sections)
+        {
+            ForgetUnusedParts(sections);
+            return new GeneticCode(WriteSections(sections), Movement, TurnSteps, MutationPercent, Reactions);
+        }
+
+        /// <summary>
+        /// The body or one of its parts, so that every gene has the same chance of changing
+        /// </summary>
+        private static List<Gene> PickSection(List<List<Gene>> sections)
+        {
+            int pick = Chance.Next(0, sections.Sum(genes => genes.Count));
+            foreach (List<Gene> genes in sections)
+            {
+                if (pick < genes.Count)
+                {
+                    return genes;
+                }
+                pick -= genes.Count;
+            }
+            return sections[0];
+        }
+
+        /// <summary>
+        /// Turn a piece of the body into a part. The body grows just as before, but the part can now be used again.
+        /// Returns false if that is not possible.
+        /// </summary>
+        private static bool NamePart(List<List<Gene>> sections)
+        {
+            List<Gene> body = sections[0];
+            int start = Chance.Next(0, body.Count);
+            int length = Math.Min(Chance.Next(1, LONGEST_NEW_PART + 1), body.Count - start);
+            List<Gene> part = body.GetRange(start, length);
+            if (sections.Count > MAX_PARTS || part.Exists(gene => gene.IsPart))
+            {
+                return false;
+            }
+            string arrowsToPart = part[0].Arrows;
+            part[0] = new Gene(String.Empty, part[0].Letter);
+            string arrowsInPart = String.Concat(part.Select(gene => gene.Arrows));
+            sections.Add(part);
+            body.RemoveRange(start, length);
+            body.Insert(start, new Gene(arrowsToPart, (char)('0' + sections.Count - 1)));
+            if (start + 1 < body.Count) //the next cell is now placed from where the part began
+            {
+                body[start + 1] = new Gene(arrowsInPart + body[start + 1].Arrows, body[start + 1].Letter);
+            }
+            return true;
+        }
+
+        private static void ForgetUnusedParts(List<List<Gene>> sections)
+        {
+            List<Gene> body = sections[0];
+            for (int part = sections.Count - 1; part > 0; part--)
+            {
+                char number = (char)('0' + part);
+                if (!body.Exists(gene => gene.Letter == number))
+                {
+                    sections.RemoveAt(part);
+                    for (int i = 0; i < body.Count; i++)
+                    {
+                        if (body[i].IsPart && body[i].Letter > number)
+                        {
+                            body[i] = new Gene(body[i].Arrows, (char)(body[i].Letter - 1));
+                        }
+                    }
+                }
+            }
         }
 
         private GeneticCode MutateBehaviour()
@@ -253,18 +379,22 @@ namespace Evolution.Replicator
             return ARROWS[Chance.Next(0, ARROWS.Length)];
         }
 
-        private static char RandomLetter()
+        /// <summary>
+        /// Any type of cell, or any of this many parts
+        /// </summary>
+        private static char RandomLetter(int parts)
         {
-            return LETTERS[Chance.Next(0, TYPES_IN_USE)];
+            int choice = Chance.Next(0, TYPES_IN_USE + parts);
+            return choice < TYPES_IN_USE ? LETTERS[choice] : (char)('1' + choice - TYPES_IN_USE);
         }
 
-        private static void SwapCell(List<Gene> genes)
+        private static void SwapCell(List<Gene> genes, int parts)
         {
             int index = Chance.Next(0, genes.Count);
             char letter = genes[index].Letter;
             while (letter == genes[index].Letter)
             {
-                letter = RandomLetter();
+                letter = RandomLetter(parts);
             }
             genes[index] = new Gene(genes[index].Arrows, letter);
         }
@@ -272,11 +402,11 @@ namespace Evolution.Replicator
         /// <summary>
         /// Turn, add or take away one arrow
         /// </summary>
-        private static void ChangeArrow(List<Gene> genes)
+        private static void ChangeArrow(List<Gene> genes, int parts)
         {
             if (genes.Count == 1)
             {
-                AddCell(genes); //there are no arrows yet
+                AddCell(genes, parts); //there are no arrows yet
                 return;
             }
             int index = Chance.Next(1, genes.Count);
@@ -303,7 +433,7 @@ namespace Evolution.Replicator
             genes[index] = new Gene(arrows, genes[index].Letter);
         }
 
-        private static void AddCell(List<Gene> genes)
+        private static void AddCell(List<Gene> genes, int parts)
         {
             if (genes.Count >= Rules.MAX_CELLS)
             {
@@ -313,19 +443,19 @@ namespace Evolution.Replicator
             if (index == 0) //a new first cell, so the old one needs an arrow
             {
                 genes[0] = new Gene(RandomArrow().ToString(), genes[0].Letter);
-                genes.Insert(0, new Gene(String.Empty, RandomLetter()));
+                genes.Insert(0, new Gene(String.Empty, RandomLetter(parts)));
             }
             else
             {
-                genes.Insert(index, new Gene(RandomArrow().ToString(), RandomLetter()));
+                genes.Insert(index, new Gene(RandomArrow().ToString(), RandomLetter(parts)));
             }
         }
 
-        private static void RemoveCell(List<Gene> genes)
+        private static void RemoveCell(List<Gene> genes, int parts)
         {
             if (genes.Count == 1)
             {
-                SwapCell(genes); //something has to be left
+                SwapCell(genes, parts); //something has to be left
                 return;
             }
             int index = Chance.Next(0, genes.Count);

@@ -33,9 +33,10 @@ namespace Evolution.World
         public static double FoodEnergy = Convert.ToDouble(ConfigurationManager.AppSettings["FoodValueWhenConsumed"], System.Globalization.CultureInfo.InvariantCulture);
         public static double DeadCellEnergy = 5.9;       //must be less than any cell costs to grow, so that death never makes energy
         public static double DigestStepsPerEnergy = 10;  //how long a mouth rests after a meal, for each unit of energy in it
-        public static double SizeSaving = 0.4;           //larger bodies need less energy for each cell, as in nature (Kleiber's law)
+        public static double SizeSaving = 0.6;           //larger bodies need less energy for each cell, as in nature (Kleiber's law)
         public static bool BodiesHoldEnergy = true;      //a dead cell leaves its share of the energy its owner had stored
-        public static bool WoundsHeal = true;            //lost cells can be grown again, at their usual cost
+        public static int BirthCells = 2;                //a child is born with the first cells of its code, and grows the rest itself
+        public static double LargestVictim = 2;          //nothing can harm an organism with more than this many times its own cells
         public static bool MouthsCatchPrey = true;       //a mouth touching a spike swallows what the spike destroys, before it can drift away
         public static int StepsBetweenFoodDrops = 100;
         public static int FoodSinksEvery = 6;            //steps for each row, so that the dark depths are fed by the life above. 0 for never
@@ -46,6 +47,7 @@ namespace Evolution.World
         public const double MAX_SPEED = 2;               //squares a step. Cells reach one square, so at this speed nothing is skipped
         public const int MAX_CELLS = 64;
 
+        public static int PartPercent = 8;               //mutations that name a piece of the body, so that it can be used again
         public static int Sight = 12;                    //how far an eye sees, in squares across plus squares down. 0 makes every eye blind
         public static int LookEvery = 10;                //steps
 

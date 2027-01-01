@@ -93,7 +93,8 @@ namespace Evolution.Replicator
             Y = y;
             Energy = energy;
             m_lifeSpan = Rules.LifeSpan * Math.Pow(geneticCode.Cells.Count, Rules.LongerLives);
-            for (int index = 0; index < geneticCode.Cells.Count; index++)
+            int cellsAtStart = parent == null ? geneticCode.Cells.Count : Math.Min(geneticCode.Cells.Count, Rules.BirthCells);
+            for (int index = 0; index < cellsAtStart; index++)
             {
                 Cells.Add(GrowCell(index));
             }
@@ -283,18 +284,21 @@ namespace Evolution.Replicator
             }
         }
 
-        public bool IsWounded
+        /// <summary>
+        /// Whether it has its whole body. The young have yet to grow theirs, and the wounded have to grow some of it again.
+        /// </summary>
+        public bool IsWhole
         {
             get
             {
-                return Cells.Count < GeneticCode.Cells.Count;
+                return Cells.Count == GeneticCode.Cells.Count;
             }
         }
 
         /// <summary>
-        /// The next lost cell that it can afford to grow again, or null. It keeps as much energy as the cell costs, so as not to starve.
+        /// The next missing cell, if it can afford to grow it, or null. It keeps as much energy as the cell costs, so as not to starve.
         /// </summary>
-        public Cell NextCellToHeal()
+        public Cell NextCellToGrow()
         {
             for (int index = 0; index < GeneticCode.Cells.Count; index++)
             {
@@ -306,7 +310,7 @@ namespace Evolution.Replicator
             return null;
         }
 
-        public void Heal(Cell cell)
+        public void Grow(Cell cell)
         {
             Spend(Rules.GrowCost[(int)cell.Type]);
             Cells.Add(cell);
@@ -330,13 +334,13 @@ namespace Evolution.Replicator
         }
 
         /// <summary>
-        /// It needs twice what its body costs: once to grow a child, and as much again to share with it
+        /// It must be whole, and have twice what a newborn costs: once to grow its cells, and as much again to share with it
         /// </summary>
         public bool CanReplicate
         {
             get
             {
-                return Energy >= GeneticCode.GrowCost * 2;
+                return IsWhole && Energy >= GeneticCode.BirthCost * 2;
             }
         }
 
