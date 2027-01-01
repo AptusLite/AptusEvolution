@@ -36,7 +36,7 @@ namespace Evolution.World
         //Life begins as a single leaf. It would wander if it had a tail, so that growing one is useful straight away
         public static string FirstLife { get; set; } = "L";
         private const int FIRST_TURN_STEPS = 120;
-        public static int FirstMutationPercent { get; set; } = 10;
+        public static int FirstMutationPercent { get; set; } = 20;
 
         private const int MIN_WORLD_SIZE = 20;
         private const int TRIES_TO_PLACE_CHILD = 10;

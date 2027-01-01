@@ -26,27 +26,27 @@ namespace Evolution.World
     public static class Rules
     {
         //Light falls from the top of the world, and only light and falling food bring energy into it
-        public static double LightPerColumn = 0.01;      //energy entering each column of the world, each step
+        public static double LightPerColumn = 0.05;      //energy entering each column of the world, each step
         public static double LightHalvesEvery = 50;      //rows
         public static double LeafShare = 0.5;            //how much of the light reaching it a leaf takes
 
         public static double FoodEnergy = Convert.ToDouble(ConfigurationManager.AppSettings["FoodValueWhenConsumed"], System.Globalization.CultureInfo.InvariantCulture);
         public static double DeadCellEnergy = 4;         //must be less than any cell costs to grow, so that death never makes energy
-        public static double DigestStepsPerEnergy = 75;  //how long a mouth rests after a meal, for each unit of energy in it
-        public static double SizeSaving = 0.25;          //larger bodies need less energy for each cell, as in nature (Kleiber's law)
+        public static double DigestStepsPerEnergy = 10;  //how long a mouth rests after a meal, for each unit of energy in it
+        public static double SizeSaving = 0.4;           //larger bodies need less energy for each cell, as in nature (Kleiber's law)
         public static bool BodiesHoldEnergy = true;      //a dead cell leaves its share of the energy its owner had stored
         public static bool WoundsHeal = true;            //lost cells can be grown again, at their usual cost
         public static int StepsBetweenFoodDrops = 100;
         public static int FoodSinksEvery = 6;            //steps for each row, so that the dark depths are fed by the life above. 0 for never
 
-        public static int LifeSpan = 10000;              //steps
+        public static int LifeSpan = 2500;               //steps
         public static int SeedDistance = 12;             //how far from its parent a child can start, in squares
         public const double MAX_SPEED = 2;               //squares a step. Cells reach one square, so at this speed nothing is skipped
         public const int MAX_CELLS = 64;
 
         //For each type of cell, in the order of CellType:    Leaf   Mouth  Tail   Spike  Shell   Plain
-        public static readonly double[] GrowCost =          { 6,     8,     8,     12,    8,      6 };
-        public static readonly double[] Upkeep =            { 0.001, 0.001, 0.002, 0.001, 0.0005, 0.001 };
+        public static readonly double[] GrowCost =          { 6,     8,     8,     8,     8,      6 };
+        public static readonly double[] Upkeep =            { 0.006, 0.004, 0.008, 0.004, 0.0025, 0.001 };
         public static readonly double[] Weight =            { 1,     1,     1,     1,     3,      1 };
 
         /// <summary>
