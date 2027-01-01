@@ -335,6 +335,8 @@ namespace Evolution
 
                     SimulationEnvironment.Step();   //All Organisms perform their next step.
 
+                    CollectRemovedItems();          //Needed in fast forward too, otherwise the lists of removed items would keep growing
+
                     if (ShowDisplay)
                     {
                         OrganismsItemViewCreate();      //Create Organism View Data Helper
@@ -461,16 +463,37 @@ namespace Evolution
             });
         }
 
+        /// <summary>
+        /// Empty the environment's lists of removed cells and food, noting those that are on the display and so need to be taken off it.
+        /// </summary>
+        private void CollectRemovedItems()
+        {
+            void collect(IList<Guid> removed)
+            {
+                foreach (Guid guid in removed)
+                {
+                    if (m_itemViewMap.ContainsKey(guid))
+                    {
+                        m_toBeRemovedOrganismsAndFoodContainer.Add(guid);
+                    }
+                }
+                removed.Clear();
+            }
+
+            lock (World.Environment.OrganismLock)
+            {
+                collect(SimulationEnvironment.OrganismRemoved);
+            }
+            lock (World.Environment.FoodLock2)
+            {
+                collect(SimulationEnvironment.FoodRemoved);
+            }
+        }
+
         private void FoodsItemViewCreate()
         {
             lock (World.Environment.FoodLock2)
             {
-                foreach (Guid foodGuid in SimulationEnvironment.FoodRemoved)
-                {
-                    m_toBeRemovedOrganismsAndFoodContainer.Add(foodGuid);
-                }
-                SimulationEnvironment.FoodRemoved.Clear();
-
                 foreach (Food food in SimulationEnvironment.Foods)
                 {
                     if (m_itemViewMap.TryGetValue(food.Identifier, out ItemView ov))
@@ -499,12 +522,6 @@ namespace Evolution
         {
             lock (World.Environment.OrganismLock)
             {
-                foreach (Guid organismGuid in SimulationEnvironment.OrganismRemoved)
-                {
-                    m_toBeRemovedOrganismsAndFoodContainer.Add(organismGuid);
-                }
-                SimulationEnvironment.OrganismRemoved.Clear();
-
                 foreach (Cell cell in SimulationEnvironment.Cells)
                 {
                     if (m_itemViewMap.TryGetValue(cell.Identifier, out ItemView ov))

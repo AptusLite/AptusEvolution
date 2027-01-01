@@ -61,11 +61,9 @@ namespace Evolution.Replicator
         //The organisms State
         public enum State { ALIVE, DEAD, REPLICATING };
 
-        //Organims's Parent
+        //Organims's Parent. Children are deliberately not recorded, as that would keep every organism that ever lived in memory.
+        //This way, only the ancestors of living organisms are kept (and those of the last to die, for the Organism Viewer)
         public Organism Parent { get; set; }
-
-        //Organism's Children
-        private IList<Organism> m_children = new List<Organism>();
 
         //Has the organism been killed
         public bool HasBeenKilled { get; set; } = false;
@@ -125,7 +123,6 @@ namespace Evolution.Replicator
 
             Energy = parent.Energy / 2; //halve energy for parent and child organism
             parent.Energy = Energy;
-            parent.AddChild(this);      //Make surew we had this organism to a child of the parent.
 
             //Now determine contents of the child 'this' organism.
             OrganismSpeed = parent.OrganismSpeed;
@@ -798,16 +795,6 @@ namespace Evolution.Replicator
             {
                 s_worldWidth = value;
             }
-        }
-
-        public void AddChild(Organism child)
-        {
-            m_children.Add(child);
-        }
-
-        public IList<Organism> getChildren()
-        {
-            return m_children;
         }
 
         public static int HighestGenerationCount
