@@ -26,7 +26,7 @@ namespace Evolution.World
     /// </summary>
     public class WorldPicture
     {
-        public readonly record struct OrganismShape(Organism Organism, int X, int Y, int Facing, ulong Grown, bool IsSwimmer, int FirstCell, int CellCount);
+        public readonly record struct OrganismShape(Organism Organism, int X, int Y, int Facing, ulong Grown, bool IsSwimmer, int Age, int FirstCell, int CellCount);
         public readonly record struct CellShape(int X, int Y, CellType Type);
         public readonly record struct FoodShape(int X, int Y, int Look);
 
@@ -60,7 +60,7 @@ namespace Evolution.World
                     grown |= 1UL << cell.Index;
                     Cells.Add(new CellShape(cell.X, cell.Y, cell.Type));
                 }
-                Organisms.Add(new OrganismShape(organism, organism.X, organism.Y, organism.Facing, grown, organism.Speed > 0, first, organism.Cells.Count));
+                Organisms.Add(new OrganismShape(organism, organism.X, organism.Y, organism.Facing, grown, organism.Speed > 0, organism.Age, first, organism.Cells.Count));
             }
         }
     }

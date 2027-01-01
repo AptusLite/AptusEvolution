@@ -54,6 +54,10 @@ namespace Evolution
         private const double CLICK_REACH = 9;
         private const double DRAG_STARTS = 4;
         private const double TAIL_BEATS = 0.35;             //pictures of its wave, each step
+        private const double STEPS_TO_DRIFT = 100;          //for a newborn to leave its parent
+        private const double BUD_SIZE = 0.3;                //to begin with, next to its full size
+        private const double LETS_GO = 0.38;                //when the thread to its parent breaks, as a share of that time
+        private const int THREAD = 0xC9C7A8;
 
         private static readonly Brush s_sky = Gradient(0x2A7F8C, 0xA9E4E2);
         private static readonly Brush s_deep = Colours.BrushOf(0x0B0F12);
@@ -84,6 +88,12 @@ namespace Evolution
         private sealed class Shown
         {
             public double X, Y, Angle;
+            public double DriftX, DriftY;       //a newborn is drawn this far from where it really is, as it drifts there from its parent
+            public double Size = 1;
+            public double Birth = 1;            //from 0, when it buds, to 1, when it is where it should be
+            public Shown Parent;                //null once it has drifted away
+            public double BudX, BudY;           //the part of its parent that it grew from, as in the genetic code
+            public Point Bud;                   //where that is in the world
             public Sprite Sprite;
             public long Frame;
         }
@@ -199,10 +209,11 @@ namespace Evolution
             }
             long step = isWorld ? m_picture.Step : 0;
             bool isJump = step < m_lastStep || step - m_lastStep > MOST_STEPS_TO_SMOOTH;
+            bool isLongJump = step < m_lastStep || step - m_lastStep > STEPS_TO_DRIFT / 2; //a shorter one, as when the computer is busy, should not cut a birth short
             m_lastStep = step;
 
             SetTerrain(isWorld);
-            MoveBodies(isJump ? 1 : 1 - Math.Exp(-passed * BODY_SPEED));
+            MoveBodies(isJump ? 1 : 1 - Math.Exp(-passed * BODY_SPEED), isLongJump);
             MoveView(1 - Math.Exp(-passed * VIEW_SPEED));
             ShineLight(isJump ? 1 : 1 - Math.Exp(-passed * LIGHT_SPEED));
             PaintLife();
@@ -531,7 +542,7 @@ namespace Evolution
         /// <summary>
         /// The world moves bodies a whole square at a time. Here they glide between squares instead, and turn smoothly.
         /// </summary>
-        private void MoveBodies(double share)
+        private void MoveBodies(double share, bool isLongJump)
         {
             bool isDetailed = IsDetailed();
             if (m_picture == null || !isDetailed && Selected == null)
@@ -558,6 +569,10 @@ namespace Evolution
                 if (!m_shown.TryGetValue(shape.Organism, out Shown shown))
                 {
                     m_shown[shape.Organism] = shown = new Shown { X = shape.X, Y = shape.Y, Angle = angle };
+                    if (!isLongJump && shape.Age < STEPS_TO_DRIFT / 4 && shape.Organism.Parent != null && m_shown.TryGetValue(shape.Organism.Parent, out Shown parent) && m_frame - parent.Frame <= 1)
+                    {
+                        StartToDrift(shown, parent, shape.Organism.Parent.GeneticCode);
+                    }
                 }
                 double across = shape.X - shown.X, down = shape.Y - shown.Y;
                 double turn = Math.IEEERemainder(angle - shown.Angle, 2 * Math.PI); //the short way round
@@ -567,8 +582,45 @@ namespace Evolution
                 shown.Y = isThere ? shape.Y : shown.Y + down * share;
                 shown.Angle = isThere ? angle : shown.Angle + turn * share;
                 shown.Frame = m_frame;
+                Drift(shown, isLongJump ? 1 : shape.Age / STEPS_TO_DRIFT);
                 m_isMoving |= !isThere;
             }
+        }
+
+        /// <summary>
+        /// A newborn really begins life a few squares from its parent. Here it is seen to bud from the nearest part of its parent, and drift there.
+        /// </summary>
+        private static void StartToDrift(Shown child, Shown parent, GeneticCode parentCode)
+        {
+            Point end = Place(child, 0, 0);
+            GeneticCode.GrownCell nearest = parentCode.Cells.MinBy(cell => (Place(parent, cell.X, cell.Y) - end).LengthSquared);
+            child.Parent = parent;
+            child.BudX = nearest.X;
+            child.BudY = nearest.Y;
+        }
+
+        private static void Drift(Shown child, double birth)
+        {
+            if (child.Parent == null)
+            {
+                return;
+            }
+            if (birth >= 1)
+            {
+                child.Parent = null;
+                child.DriftX = child.DriftY = 0;
+                child.Size = child.Birth = 1;
+                return;
+            }
+            child.Birth = birth;
+            if (birth < LETS_GO)
+            {
+                child.Bud = Place(child.Parent, child.BudX, child.BudY); //its parent may be swimming
+            }
+            double left = 1 - birth * birth * (3 - 2 * birth); //slowly at first, and slowly at the end
+            child.DriftX = (child.Bud.X - 0.5 - child.X) * left;
+            child.DriftY = (child.Bud.Y - 0.5 - child.Y) * left;
+            child.Size = 1 - (1 - BUD_SIZE) * left;
         }
 
         private double PixelsPerUnit
@@ -597,7 +649,7 @@ namespace Evolution
         private static Point Place(Shown shown, double x, double y)
         {
             double cos = Math.Cos(shown.Angle), sin = Math.Sin(shown.Angle);
-            return new Point(shown.X + 0.5 + x * cos - y * sin, shown.Y + 0.5 + x * sin + y * cos);
+            return new Point(shown.X + shown.DriftX + 0.5 + (x * cos - y * sin) * shown.Size, shown.Y + shown.DriftY + 0.5 + (x * sin + y * cos) * shown.Size);
         }
 
         private int LightOn(int x, int y)
@@ -625,6 +677,16 @@ namespace Evolution
                         PaintFood(food, (food.X + 0.5 - left) * scale, (food.Y + 0.5 - top) * scale, scale, isDetailed);
                     }
                 }
+                if (isDetailed)
+                {
+                    foreach (Shown shown in m_shown.Values)
+                    {
+                        if (shown.Parent != null && shown.Birth < LETS_GO * 1.4 && shown.Frame == m_frame)
+                        {
+                            PaintThread(shown, left, top, scale);
+                        }
+                    }
+                }
                 foreach (bool isSwimmer in new[] { false, true }) //swimmers in front
                 {
                     foreach (WorldPicture.OrganismShape shape in m_picture.Organisms)
@@ -635,10 +697,10 @@ namespace Evolution
                         }
                     }
                 }
-                if (Selected != null && m_shown.TryGetValue(Selected, out Shown shown) && shown.Frame == m_frame)
+                if (Selected != null && m_shown.TryGetValue(Selected, out Shown selected) && selected.Frame == m_frame)
                 {
-                    Point middle = MiddleOf(Selected, shown);
-                    double reach = Selected.GeneticCode.Cells.Max(cell => (Place(shown, cell.X, cell.Y) - middle).Length) + 1.6;
+                    Point middle = MiddleOf(Selected, selected);
+                    double reach = Selected.GeneticCode.Cells.Max(cell => (Place(selected, cell.X, cell.Y) - middle).Length) + 1.6;
                     m_painter.AddRing((middle.X - left) * scale, (middle.Y - top) * scale, Math.Max(reach * scale, 10 * pixels), 1.5 * pixels, 0xFFE45C);
                 }
             }
@@ -677,8 +739,13 @@ namespace Evolution
                 if (shown.Sprite != null)
                 {
                     PaintTails(shape, shown, left, top, scale, light);
-                    m_painter.AddSprite(shown.Sprite, (shown.X + 0.5 - left) * scale, (shown.Y + 0.5 - top) * scale, shown.Angle, scale, light);
+                    Point place = Place(shown, 0, 0);
+                    m_painter.AddSprite(shown.Sprite, (place.X - left) * scale, (place.Y - top) * scale, shown.Angle, scale * shown.Size, light);
                     return;
+                }
+                if (shown.Parent != null)
+                {
+                    return; //its picture will be ready in a moment
                 }
             }
             for (int i = shape.FirstCell; i < shape.FirstCell + shape.CellCount; i++)
@@ -686,6 +753,30 @@ namespace Evolution
                 WorldPicture.CellShape cell = m_picture.Cells[i];
                 double radius = cell.Type == CellType.Spike || cell.Type == CellType.Tail ? 0.4 : 0.55;
                 m_painter.AddDot((cell.X + 0.5 - left) * scale, (cell.Y + 0.5 - top) * scale, radius * scale, Colours.FromAfar(cell.Type), light);
+            }
+        }
+
+        /// <summary>
+        /// The thread between a parent and its newborn, which gets thinner as it stretches, and then breaks in the middle
+        /// </summary>
+        private void PaintThread(Shown child, double left, double top, double scale)
+        {
+            Point from = child.Bud, to = Place(child, 0, 0);
+            Vector across = to - from;
+            double broken = Math.Max(0, (child.Birth - LETS_GO) / (LETS_GO * 0.4)); //how much of it has drawn back
+            double thickest = 0.14 / (1 + 0.35 * across.Length);
+            Vector sag = new Vector(-across.Y, across.X) * 0.16;     //so that it curves, and is not as stiff as a stick
+            int light = LightOn((int)from.X, (int)from.Y);
+            int dots = (int)Math.Ceiling(across.Length * scale / 1.5);
+            for (int i = 0; i <= dots; i++)
+            {
+                double along = (double)i / Math.Max(1, dots);
+                double toMiddle = 1 - Math.Abs(2 * along - 1);  //0 at the ends
+                if (toMiddle <= 1 - broken)
+                {
+                    Point place = from + across * along + sag * Math.Sin(along * Math.PI);
+                    m_painter.AddDot((place.X - left) * scale, (place.Y - top) * scale, Math.Max(0.4, thickest * (1 - 0.6 * toMiddle) * scale), THREAD, light);
+                }
             }
         }
 
@@ -706,7 +797,7 @@ namespace Evolution
                 {
                     Point middle = BodyArt.MiddleOf(cells[i].X, cells[i].Y);
                     Point root = Place(shown, middle.X, middle.Y);
-                    m_painter.AddSprite(tail, (root.X - left) * scale, (root.Y - top) * scale, shown.Angle, scale, light);
+                    m_painter.AddSprite(tail, (root.X - left) * scale, (root.Y - top) * scale, shown.Angle, scale * shown.Size, light);
                 }
             }
         }
@@ -830,9 +921,10 @@ namespace Evolution
             Organism found = null;
             foreach (WorldPicture.OrganismShape shape in m_picture.Organisms)
             {
+                Shown shown = m_shown.GetValueOrDefault(shape.Organism); //a newborn is clicked where it is seen
                 for (int i = shape.FirstCell; i < shape.FirstCell + shape.CellCount; i++)
                 {
-                    double distance = (new Point(m_picture.Cells[i].X + 0.5, m_picture.Cells[i].Y + 0.5) - place).Length;
+                    double distance = (new Point(m_picture.Cells[i].X + 0.5 + (shown?.DriftX ?? 0), m_picture.Cells[i].Y + 0.5 + (shown?.DriftY ?? 0)) - place).Length;
                     if (distance < nearest)
                     {
                         nearest = distance;
