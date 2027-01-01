@@ -31,7 +31,8 @@ namespace Evolution.Replicator
     /// or not touch the body, is not grown, but stays in the code and may matter again after another mutation.
     ///
     /// A body can use parts, which come after it:  M>1>1>E,TvS  has a part, TvS, and grows it twice. What follows a part is placed from where
-    /// the part began, so parts hang from the body like legs. Changing a part changes every copy of it.
+    /// the part began, so parts hang from the body like legs. Changing a part can change every copy of it, but more often one copy
+    /// becomes a part of its own and only that one changes, just as real genes are copied and then drift apart.
     /// 4, 5 and 6 are also parts 1, 2 and 3, but grown on both sides of the body, each the mirror image of the other.
     ///
     /// Then come the movement, the steps taken before a wanderer turns, and the chance of a mutation at each birth, in percent,
@@ -315,6 +316,10 @@ namespace Evolution.Replicator
                 return WithBody(sections);
             }
             List<Gene> genes = PickSection(sections);
+            if (genes != sections[0] && Chance.Next(0, 100) < Rules.OneCopyPercent)
+            {
+                genes = SplitOffCopy(sections, sections.IndexOf(genes));
+            }
             int parts = genes == sections[0] ? sections.Count - 1 : 0; //that a new cell could be instead
             int roll = Chance.Next(0, 100);
             if (roll < 30)
@@ -396,6 +401,26 @@ namespace Evolution.Replicator
                 body[start + 1] = new Gene(arrowsInPart + body[start + 1].Arrows, body[start + 1].Letter);
             }
             return true;
+        }
+
+        /// <summary>
+        /// Make one copy of a part into a part of its own, which can then change while the others stay as they are. The body grows just as before.
+        /// Returns the genes of the new part, or of the old one if it is only used once or there is no room for another.
+        /// </summary>
+        private static List<Gene> SplitOffCopy(List<List<Gene>> sections, int part)
+        {
+            List<Gene> body = sections[0];
+            List<int> uses = Enumerable.Range(0, body.Count).Where(i => body[i].IsPart && body[i].Part == part).ToList();
+            if (uses.Count < 2 || sections.Count > MAX_PARTS)
+            {
+                return sections[part];
+            }
+            int use = uses[Chance.Next(0, uses.Count)];
+            List<Gene> copy = new List<Gene>(sections[part]);
+            sections.Add(copy);
+            int number = sections.Count - 1 + (body[use].IsMirrored ? MAX_PARTS : 0);
+            body[use] = new Gene(body[use].Arrows, (char)('0' + number));
+            return copy;
         }
 
         private static void ForgetUnusedParts(List<List<Gene>> sections)

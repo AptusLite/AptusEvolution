@@ -18,7 +18,7 @@ It is governed by the following rules, and these rules only:
 	## A mouth that touches a spike of its own body catches what the spike destroys
 	## Shell: cannot be harmed, but is heavy
 	## Eye: sees what is nearby
-	# The code can name a part and use it many times. M>1>1,TvS is a mouth with two copies of a tail and spike. Changing a part changes every copy
+	# The code can name a part and use it many times. M>1>1,TvS is a mouth with two copies of a tail and spike. When a part changes, usually only one copy does, and becomes a part of its own
 	# Parts can also be grown on both sides of the body at once. 4, 5 and 6 are parts 1, 2 and 3 with their mirror images
 	# Organisms face the way they swim. Heavy bodies are slower, and so are wide ones, as the water resists them
 	# A push that is off centre is partly wasted, and turns the body as it swims

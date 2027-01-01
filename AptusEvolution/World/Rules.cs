@@ -58,6 +58,7 @@ namespace Evolution.World
         public const int MAX_CELLS = 64;
 
         public static int PartPercent = 8;               //mutations that name a piece of the body, so that it can be used again
+        public static int OneCopyPercent = 85;          //changes to a part used more than once that change only one copy, which becomes a part of its own
         public static bool PartsCanMirror = true;        //lets mutations grow a part on both sides of the body
         public static int Sight = 12;                    //how far an eye sees, in squares across plus squares down. 0 makes every eye blind
         public static int LookEvery = 10;                //steps
