@@ -177,6 +177,7 @@ namespace Evolution.Replicator
                     }
                     
                     string[] parts = geneticCode.Split('|');
+                    OrganismSpeed = Convert.ToInt32(parts[1]); //Speed is part of the genetic code, so it mutates too
                     IList<Position> positions = TranslateGeneticCodeIntoCellPositions(geneticCode, parent);
                     foreach (CellGroup cg in CellGroups)
                     {
@@ -249,6 +250,7 @@ namespace Evolution.Replicator
             m_cellGroups.Add(new CellGroup(cells));
             OrganismSpeed = speed;
             m_geneticCode = new GeneticCode(propulsion, speed, MutationChangePercent);
+            Force = CalculateOrganismForce();
             Parent = null;
         }
 
