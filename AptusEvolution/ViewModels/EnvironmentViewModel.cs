@@ -49,6 +49,7 @@ namespace Evolution
         public static Action<double, double> SetPetriDishSize { get; set; } = null;
 
         private const int FAST_FORWARD_UPDATE_MILLISECONDS = 100;
+        private const int CENSUS_MILLISECONDS = 250;    //any faster is hard to read
         private readonly object m_lockStateObject = new object();
 
 
@@ -304,6 +305,7 @@ namespace Evolution
                 SimulationEnvironment.PopulateDefaultNumbersOfOrganismsAndFoodAtStart();
                 DateTime dt;
                 DateTime nextUpdate = DateTime.MinValue;
+                DateTime nextCensus = DateTime.MinValue;
                 SetupStopWatchForFPSCount();
 
                 State = STATE.RUNNING;
@@ -342,6 +344,11 @@ namespace Evolution
                         FoodCount = SimulationEnvironment.FoodCount;
                         LargestOrganismSize = SimulationEnvironment.LargestOrganismSize;
                         HighestGenerationCount = SimulationEnvironment.HighestGenerationCount;
+                        if (hasExtinctionOccured || dt >= nextCensus)
+                        {
+                            nextCensus = dt.AddMilliseconds(CENSUS_MILLISECONDS);
+                            Census = new World.Census(SimulationEnvironment.Organisms).ToString();
+                        }
                     }
 
                     if (hasExtinctionOccured) //If extinction has occured, set to Extinct
@@ -468,6 +475,20 @@ namespace Evolution
             set
             {
                 m_organismCount = value;
+                NotifyPropertyChanged();
+            }
+        }
+
+        private string m_census = "";
+        public string Census
+        {
+            get
+            {
+                return m_census;
+            }
+            set
+            {
+                m_census = value;
                 NotifyPropertyChanged();
             }
         }

@@ -35,7 +35,11 @@ namespace Evolution
 
         public static Brush BrushOf(CellType type)
         {
-            int colour = Of(type);
+            return BrushOf(Of(type));
+        }
+
+        public static Brush BrushOf(int colour)
+        {
             SolidColorBrush brush = new SolidColorBrush(Color.FromRgb((byte)(colour >> 16), (byte)(colour >> 8), (byte)colour));
             brush.Freeze();
             return brush;

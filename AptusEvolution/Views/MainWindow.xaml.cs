@@ -17,6 +17,10 @@
 using System;
 using System.Configuration;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using Evolution.Replicator;
 
 namespace Evolution
 {
@@ -39,6 +43,20 @@ namespace Evolution
             this.sliderFoodRate.Value = Convert.ToInt16(ConfigurationManager.AppSettings["FoodRatePerStep"]);
             this.txtFoodAmtAtStart.Text = Convert.ToString(ConfigurationManager.AppSettings["FoodAmtWhenRun"]);
             this.txtOrganismAmtAtStart.Text = Convert.ToString(ConfigurationManager.AppSettings["OrangismAmtWhenRun"]);
+            foreach (CellType type in Enum.GetValues<CellType>())
+            {
+                if (type != CellType.Plain) //only found in old histories
+                {
+                    AddToKey(type.ToString(), Colours.BrushOf(type));
+                }
+            }
+            AddToKey("Food", Colours.BrushOf(Colours.FOOD));
+        }
+
+        private void AddToKey(string name, Brush colour)
+        {
+            key.Children.Add(new Rectangle { Width = 10, Height = 10, Fill = colour, Margin = new Thickness(14, 0, 5, 0) });
+            key.Children.Add(new TextBlock { Text = name, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center });
         }
 
         public void UpdateUiThread()
