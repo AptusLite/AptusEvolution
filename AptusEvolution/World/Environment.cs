@@ -51,6 +51,8 @@ namespace Evolution.World
         private volatile ConcurrentDictionary<Guid, Food> m_foods = new ConcurrentDictionary<Guid, Food>();         //container of food
         private volatile ConcurrentDictionary<string, Guid> m_FoodsPos = new ConcurrentDictionary<string, Guid>();  //container of food position key, to food identifier
         private volatile IList<Guid> m_foodExpired = new List<Guid>();                                              //container of food expired identifiers
+        private readonly PriorityQueue<Food, long> m_foodExpiryQueue = new PriorityQueue<Food, long>();             //food in the order it expires, by step
+        private long m_currentStep = 0;                                                                             //steps taken so far, guarded by FoodLock2
         public static readonly object FoodLock2 = new object();
         private volatile static bool m_AllowFoodDrop = true;
         private const int MAX_STEPS_COUNTER_BEFORE_FOOD_DROP = 100;
@@ -69,10 +71,7 @@ namespace Evolution.World
             m_moveActions.Clear();
             lock (FoodLock2)
             {
-                foreach (Food food in Foods)
-                {
-                    food.StopExpiryTimer();
-                }
+                m_foodExpiryQueue.Clear();
                 m_foods.Clear();
                 m_FoodsPos.Clear();
                 FoodRemoved.Clear();
@@ -117,7 +116,7 @@ namespace Evolution.World
             //Populate default food 
             for (int i = 0; i < DefaultFoodAmtAtStart; i++)
             {
-                AddFood(new Food(GenerateRandomStartPosition(), new Action<Food>(FoodExpired)));
+                AddFood(new Food(GenerateRandomStartPosition()));
             }
         }
 
@@ -128,16 +127,16 @@ namespace Evolution.World
         /// <returns></returns>
         private bool AddFood(Food food)
         {
-            bool success = false;
-            if (m_FoodsPos.TryAdd(food.PosKey, food.Identifier))
+            lock (FoodLock2)
             {
-                success = m_foods.TryAdd(food.Identifier, food);
+                bool success = false;
+                if (m_FoodsPos.TryAdd(food.PosKey, food.Identifier))
+                {
+                    success = m_foods.TryAdd(food.Identifier, food);
+                    m_foodExpiryQueue.Enqueue(food, m_currentStep + Food.FoodExpirySteps);
+                }
+                return success;
             }
-            else
-            {
-                food.StopExpiryTimer(); //Position already taken, so this food never enters the world
-            }
-            return success;
         }
 
         public void FreeFallFood(CancellationTokenSource cancellationToken)
@@ -146,7 +145,7 @@ namespace Evolution.World
             WaitHandle[] foodDropSignals = { m_foodDropDue, cancellationToken.Token.WaitHandle };
             void action()
             {
-                Food food = new Food(GenerateRandomStartPosition(), new Action<Food>(FoodExpired));
+                Food food = new Food(GenerateRandomStartPosition());
                 lock (FoodLock2)
                 {
                     AddFood(food);
@@ -180,17 +179,26 @@ namespace Evolution.World
                 {
                     WaitHandle.WaitAny(foodDropSignals); //Sleep until signalled, rather than using a whole CPU core to wait
                 }
-                Interlocked.Exchange(ref m_stepsCounterBeforeFoodDrop, 0);
+                //Take off only the steps this drop was for, as more may have been taken during the last drop, especially in fast forward
+                Interlocked.Add(ref m_stepsCounterBeforeFoodDrop, -MAX_STEPS_COUNTER_BEFORE_FOOD_DROP);
             }
         }
 
         /// <summary>
-        /// Called when Food food has expired.
+        /// Count a step, and remove the food that has now expired. Going by steps, not the clock, means that food lasts just as long
+        /// for the organisms in fast forward as at normal speed, and does not expire while paused.
         /// </summary>
-        /// <param name="food"></param>
-        private void FoodExpired(Food food)
+        private void ExpireFood()
         {
-            RemoveFood(food);
+            lock (FoodLock2)
+            {
+                m_currentStep++;
+                while (m_foodExpiryQueue.TryPeek(out Food food, out long expiresAtStep) && expiresAtStep <= m_currentStep)
+                {
+                    m_foodExpiryQueue.Dequeue();
+                    RemoveFood(food); //Does nothing if it has already been eaten
+                }
+            }
         }
 
         /// <summary>
@@ -202,7 +210,6 @@ namespace Evolution.World
         {
             lock (FoodLock2)
             {
-                food.StopExpiryTimer();
                 if (!m_foods.TryRemove(food.Identifier, out _))
                 {
                     return false;
@@ -297,7 +304,7 @@ namespace Evolution.World
                     {
                         foreach (Cell cell in organism.Cells)
                         {
-                            AddFood(new Food(new Position(cell.Position.X, cell.Position.Y), new Action<Food>(FoodExpired)));
+                            AddFood(new Food(new Position(cell.Position.X, cell.Position.Y)));
                         }
                     }
                     lock (OrganismLock)
@@ -443,8 +450,9 @@ namespace Evolution.World
                     cellPositionToOrganism.Clear(); //get rid of all cell positions and their associated organisms GUIDs
                 }
             }
+            ExpireFood();
             AllOrganismsStepCompleted++;
-        }
+            }
 
         /// <summary>
         /// Determine if the organism has eaten any food (i.e. a single cell's position of the organism has come into contact with a food's position, when position is equal)

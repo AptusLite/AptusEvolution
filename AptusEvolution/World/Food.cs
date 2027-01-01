@@ -16,7 +16,6 @@
 
 using Evolution.Replicator;
 using System;
-using ClockTimer = System.Timers;
 using System.Configuration;
 using System.Collections.Generic;
 
@@ -24,56 +23,26 @@ namespace Evolution.World
 {
     public class Food
     {
-        //Expiry Timer
-        private readonly ClockTimer.Timer m_stopWatch;
+        //Steps the simulation takes each second at normal speed, used to turn the expiry time from seconds into steps
+        public const int STEPS_PER_SECOND = 60;
 
         //amount that a standard food item has
         private readonly float m_amount = float.Parse(ConfigurationManager.AppSettings["FoodValueWhenConsumed"]);
-        private static int s_foodExpiryTime = Convert.ToInt32(ConfigurationManager.AppSettings["FoodExpiryTimeSeconds"]) * 1000;
+        private static volatile int s_foodExpiryTime = Convert.ToInt32(ConfigurationManager.AppSettings["FoodExpiryTimeSeconds"]);
 
         //Unique Identifier for the Food item
         public Guid m_identifier  = Guid.NewGuid();
         public Position Position { get; }
         public string PosKey { get; set; }
 
-        //Hold the expired action to call when food timer runs up
-        private readonly Action<Food> m_expired;
-
         /// <summary>
-        /// Creates a new Food Item, with a position and an action to call when it has expired
+        /// Creates a new Food Item at a position
         /// </summary>
         /// <param name="position"></param>
-        /// <param name="expired_"></param>
-        public Food(Position position, Action<Food> expired_)
+        public Food(Position position)
         {
             Position = position;
-            m_expired = expired_;
             PosKey = GenerateFoodPositionKey(position);
-
-            m_stopWatch = new ClockTimer.Timer
-            {
-                Interval = s_foodExpiryTime
-            };
-            m_stopWatch.Elapsed += OnTimedEvent;
-
-            // Have the timer fire repeated events (true is the default)
-            m_stopWatch.AutoReset = false;
-
-            // Start the timer
-            m_stopWatch.Enabled = true;
-        }
-
-        private void OnTimedEvent(Object source, System.Timers.ElapsedEventArgs e)
-        {
-            m_expired.Invoke(this);
-        }
-
-        /// <summary>
-        /// Stop the expiry timer. Call this once the food is no longer in the world (eaten, expired, or never added).
-        /// </summary>
-        public void StopExpiryTimer()
-        {
-            m_stopWatch.Dispose();
         }
 
         public Guid Identifier
@@ -200,15 +169,29 @@ namespace Evolution.World
             return keys;
         }
 
+        /// <summary>
+        /// How long food lasts, in seconds at normal speed
+        /// </summary>
         public static int FoodExpiryTime
         {
             get
             {
-                return s_foodExpiryTime / 1000;
+                return s_foodExpiryTime;
             }
             set
             {
-                s_foodExpiryTime = value * 1000;
+                s_foodExpiryTime = value;
+            }
+        }
+
+        /// <summary>
+        /// How long food lasts, in steps, so that it is the same at any speed
+        /// </summary>
+        public static int FoodExpirySteps
+        {
+            get
+            {
+                return s_foodExpiryTime * STEPS_PER_SECOND;
             }
         }
 
