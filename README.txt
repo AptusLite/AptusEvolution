@@ -6,17 +6,24 @@ About Aptus Evolution
 The Aptus evolution program shows a process of evolution via natural selection.
 
 It is governed by the following rules, and these rules only: 
-	# Food 'red' falls randomly, and each food item 'eaten' gives 6 energy points to the organism
-	# Initially, Single-cell'd organisms are created
-	##They have, by default, a movement direction.
-	##For an organism to replicate, it must meet a certain energy threshold.
-	## The energy threshold required for an organism to replicate is calculated by its size (measured in cells) x 10 energy points
-	##There is a 1-3% chance of a mistake occurring during replication
-	##Mutations affect the genetic code of an organism, governing structure, movement, and speed
-	# When a collision occurs between 2 organisms, force is used to determine the winner
-	## Force is calculated as 'amount of cells' x 'speed', the organism with the greatest force kills the other organism, in which that killed organism now appears as 'red food'
+	# Light falls from the top of the world, and fades with depth. Leaves take it, and shade whatever is below them
+	# Food 'red' falls randomly and slowly sinks. Each item gives 4 energy points to the organism that eats it
+	# Life begins as ten identical single leaves. Everything else has to evolve
+	# Organisms grow from a genetic code, which places five types of cell:
+	## Leaf 'green' makes energy from light
+	## Mouth 'orange' eats food, and bites leaves. It must then digest before it can eat again
+	## Tail 'blue' moves the organism. Heavier bodies move more slowly
+	## Spike 'white' destroys the cells it touches, except shells. Two spikes destroy each other
+	## Shell 'grey' cannot be harmed, but is heavy
+	# Every cell costs energy to grow and to keep alive. Large bodies need a little less for each cell
+	# An organism with twice the energy that its body cost to grow replicates, and its child starts nearby
+	# At first, 1 in 5 births has a mutation: one small change to the body or behaviour. This rate also evolves
+	# Wounded organisms can heal. A parent and its child do not harm each other
+	# Organisms die when they run out of energy or cells, or of old age. Their cells become food, holding any energy they had stored
 
-That is the rules, everything is governed by them.
+Nothing in the program describes a plant, a scavenger, a grazer or a hunter. The counts on screen only report where each organism gets its energy.
+
+Those are the rules, everything is governed by them. Their numbers are in AptusEvolution/World/Rules.cs and App.config, if you would like to experiment.
 
 Please See video of Aptus Evolution:
 https://youtu.be/2Yu4BVcjoro
