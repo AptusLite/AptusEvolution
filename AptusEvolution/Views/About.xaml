@@ -44,15 +44,18 @@
                 # Light falls from the top of the world, and fades with depth. Leaves take it, and shade whatever is below them<LineBreak/>
                 # Food 'red' falls randomly and slowly sinks. Each item gives 4 energy points to the organism that eats it<LineBreak/>
                 # Life begins as ten identical single leaves. Everything else has to evolve<LineBreak/>
-                # Organisms grow from a genetic code, which places five types of cell:<LineBreak/>
+                # Organisms grow from a genetic code, which places six types of cell:<LineBreak/>
                 ## Leaf 'green' makes energy from light<LineBreak/>
                 ## Mouth 'orange' eats food, and bites leaves. It must then digest before it can eat again<LineBreak/>
                 ## Tail 'blue' moves the organism. Heavier bodies move more slowly<LineBreak/>
                 ## Spike 'white' destroys the cells it touches, except shells. Two spikes destroy each other<LineBreak/>
+                ## A mouth that touches a spike of its own body catches what the spike destroys<LineBreak/>
                 ## Shell 'grey' cannot be harmed, but is heavy<LineBreak/>
-                # Every cell costs energy to grow and to keep alive. Large bodies need a little less for each cell<LineBreak/>
+                ## Eye 'pink' sees what is nearby<LineBreak/>
+                # The code also lists reactions, such as S-F+ : get away from spikes (S-), and if there are none, go to food (F+). They only matter to those that can see and move<LineBreak/>
+                # Every cell costs energy to grow and to keep alive. Large bodies need a little less for each cell, and live longer<LineBreak/>
                 # An organism with twice the energy that its body cost to grow replicates, and its child starts nearby<LineBreak/>
-                # At first, 1 in 5 births has a mutation: one small change to the body or behaviour. This rate also evolves<LineBreak/>
+                # At first, 1 in 5 births has a mutation: one small change to the body, behaviour or reactions. This rate also evolves<LineBreak/>
                 # Wounded organisms can heal. A parent and its child do not harm each other<LineBreak/>
                 # Organisms die when they run out of energy or cells, or of old age. Their cells become food, holding any energy they had stored<LineBreak/>
                 <LineBreak/>
