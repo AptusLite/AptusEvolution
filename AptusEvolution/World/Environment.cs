@@ -68,7 +68,7 @@ namespace Evolution.World
         private readonly List<(int Across, int Down)> m_inSight = new List<(int, int)>();   //every square an eye can see, nearest first
 
         private List<Organism> m_organisms = new List<Organism>();
-        private readonly List<(Cell Cell, Organism By)> m_spiked = new List<(Cell, Organism)>();
+        private readonly List<(Cell Cell, Cell Spike)> m_spiked = new List<(Cell, Cell)>();
         private readonly PriorityQueue<Food, long> m_foodByExpiry = new PriorityQueue<Food, long>();
         private readonly List<Food> m_foods = new List<Food>(); //may include some that has gone, until it next sinks
 
@@ -263,15 +263,39 @@ namespace Evolution.World
                                 continue;
                             }
                             cell.IsDestroyed = true;
-                            m_spiked.Add((cell, organism));
+                            m_spiked.Add((cell, spike));
                         }
                     }
                 }
             }
-            foreach ((Cell cell, Organism by) in m_spiked)
+            foreach ((Cell cell, Cell spike) in m_spiked)
             {
-                LeaveFood(cell, cell.Owner.LoseCell(cell), by);
+                double energy = cell.Owner.LoseCell(cell);
+                Cell mouth = Rules.MouthsCatchPrey ? ReadyMouthBeside(spike) : null;
+                if (mouth == null)
+                {
+                    LeaveFood(cell, energy, spike.Owner);
+                }
+                else
+                {
+                    mouth.Owner.Gain(energy, cell.Type == CellType.Leaf ? WayOfLife.Grazer : WayOfLife.Hunter);
+                    Digest(mouth, energy);
+                }
             }
+        }
+
+        /// <summary>
+        /// A mouth of the same organism that touches the spike and is not still digesting, or null
+        /// </summary>
+        private Cell ReadyMouthBeside(Cell spike)
+        {
+            return spike.Owner.Cells.Find(cell => cell.Type == CellType.Mouth && cell.DigestingUntil <= CurrentStep && !cell.IsDestroyed &&
+                Math.Abs(cell.X - spike.X) + Math.Abs(cell.Y - spike.Y) == 1);
+        }
+
+        private void Digest(Cell mouth, double energy)
+        {
+            mouth.DigestingUntil = CurrentStep + (long)(energy * Rules.DigestStepsPerEnergy);
         }
 
         /// <summary>
@@ -290,7 +314,7 @@ namespace Evolution.World
                         {
                             energy = BiteLeaf(mouth);
                         }
-                        mouth.DigestingUntil = CurrentStep + (long)(energy * Rules.DigestStepsPerEnergy);
+                        Digest(mouth, energy);
                     }
                 }
             }

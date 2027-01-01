@@ -31,11 +31,12 @@ namespace Evolution.World
         public static double LeafShare = 0.5;            //how much of the light reaching it a leaf takes
 
         public static double FoodEnergy = Convert.ToDouble(ConfigurationManager.AppSettings["FoodValueWhenConsumed"], System.Globalization.CultureInfo.InvariantCulture);
-        public static double DeadCellEnergy = 4;         //must be less than any cell costs to grow, so that death never makes energy
+        public static double DeadCellEnergy = 5.9;       //must be less than any cell costs to grow, so that death never makes energy
         public static double DigestStepsPerEnergy = 10;  //how long a mouth rests after a meal, for each unit of energy in it
         public static double SizeSaving = 0.4;           //larger bodies need less energy for each cell, as in nature (Kleiber's law)
         public static bool BodiesHoldEnergy = true;      //a dead cell leaves its share of the energy its owner had stored
         public static bool WoundsHeal = true;            //lost cells can be grown again, at their usual cost
+        public static bool MouthsCatchPrey = true;       //a mouth touching a spike swallows what the spike destroys, before it can drift away
         public static int StepsBetweenFoodDrops = 100;
         public static int FoodSinksEvery = 6;            //steps for each row, so that the dark depths are fed by the life above. 0 for never
 
