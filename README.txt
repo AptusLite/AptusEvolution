@@ -27,7 +27,6 @@ For Developers:
     2. Open this folder (the one containing README.txt) in VS Code
     3. Press F5 to build and run
  - AptusEvolution proj contains the source code
- - AptusEvolutionInstaller proj contains the installation code
  
  Other
   - AptusEvolutionInstallationFiles contains the Windows Installer file to install the program to your PC.
