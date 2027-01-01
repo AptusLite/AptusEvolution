@@ -68,6 +68,14 @@ namespace Evolution.World
             m_expired.Invoke(this);
         }
 
+        /// <summary>
+        /// Stop the expiry timer. Call this once the food is no longer in the world (eaten, expired, or never added).
+        /// </summary>
+        public void StopExpiryTimer()
+        {
+            m_stopWatch.Dispose();
+        }
+
         public Guid Identifier
         {
             get
@@ -90,7 +98,7 @@ namespace Evolution.World
             {
                 for (int i = 1; i <= stepsX; i++)
                 {
-                    keys.Add(prevPos.X + i + "-" + prevPos.Y);
+                    keys.Add(prevPos.X - i + "-" + prevPos.Y); //moving left, so X decreases
                 }
             } else if(signFlag == -1)
             {
@@ -106,14 +114,14 @@ namespace Evolution.World
             {
                 for (int i = 1; i <= stepsY; i++)
                 {
-                    keys.Add(prevPos.X + "-" + (prevPos.Y + 1));
+                    keys.Add(prevPos.X + "-" + (prevPos.Y + i));
                 }
             }
             else if (signFlag == -1)
             {
                 for (int i = -1; i >= stepsY; i--)
                 {
-                    keys.Add(prevPos.X + "-" + (prevPos.Y - 1));
+                    keys.Add(prevPos.X + "-" + (prevPos.Y + i)); //i is negative here
                 }
             }
             

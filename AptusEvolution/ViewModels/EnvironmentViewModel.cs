@@ -319,13 +319,16 @@ namespace Evolution
                 bool ContinueSimulation = true;
                 while (ContinueSimulation)
                 {
+                    bool isPaused;
                     lock (m_lockStateObject)
                     {
-                        if (State == STATE.PAUSED)
-                        {
-                            continue; //Stay in loop, but do no processing
-                        }
-                        ContinueSimulation = State == STATE.RUNNING || State == STATE.FASTFORWARD;
+                        isPaused = State == STATE.PAUSED;
+                        ContinueSimulation = isPaused || State == STATE.RUNNING || State == STATE.FASTFORWARD;
+                    }
+                    if (isPaused)
+                    {
+                        Thread.Sleep(15); //Stay in loop, but do no processing (and let the CPU rest)
+                        continue;
                     }
 
                     dt = DateTime.Now;              //Time start of this frame

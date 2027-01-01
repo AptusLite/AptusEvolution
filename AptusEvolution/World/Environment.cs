@@ -55,6 +55,7 @@ namespace Evolution.World
         private volatile static bool m_AllowFoodDrop = true;
         private const int MAX_STEPS_COUNTER_BEFORE_FOOD_DROP = 100;
         private volatile int m_stepsCounterBeforeFoodDrop = 0;
+        private readonly AutoResetEvent m_foodDropDue = new AutoResetEvent(false); //Signalled once enough steps have occurred for the next food drop
         
         //Use for checkout collision between organisms
         private volatile IDictionary<string, IList<Guid>> cellPositionToOrganism = new Dictionary<string, IList<Guid>>();
@@ -66,9 +67,16 @@ namespace Evolution.World
             Organisms.Clear();
             OrganismRemoved.Clear();
             m_moveActions.Clear();
-            Foods.Clear();
-            m_FoodsPos.Clear();
-            FoodRemoved.Clear();
+            lock (FoodLock2)
+            {
+                foreach (Food food in Foods)
+                {
+                    food.StopExpiryTimer();
+                }
+                m_foods.Clear();
+                m_FoodsPos.Clear();
+                FoodRemoved.Clear();
+            }
             cellPositionToOrganism.Clear();
             HighestGenerationCount = 0;
         }
@@ -125,12 +133,17 @@ namespace Evolution.World
             {
                 success = m_foods.TryAdd(food.Identifier, food);
             }
+            else
+            {
+                food.StopExpiryTimer(); //Position already taken, so this food never enters the world
+            }
             return success;
         }
 
         public void FreeFallFood(CancellationTokenSource cancellationToken)
         {
             AllowFoodDrop = true;
+            WaitHandle[] foodDropSignals = { m_foodDropDue, cancellationToken.Token.WaitHandle };
             void action()
             {
                 Food food = new Food(GenerateRandomStartPosition(), new Action<Food>(FoodExpired));
@@ -148,7 +161,7 @@ namespace Evolution.World
                 }
                 if (!m_AllowFoodDrop)
                 {
-                    Task.Delay(200);
+                    cancellationToken.Token.WaitHandle.WaitOne(200);
                     continue;
                 }
                     
@@ -165,9 +178,9 @@ namespace Evolution.World
                 //Only drop food after set amount of steps have occured (this enables fast forwarding to still drop food proportionally to steps taken
                 while((m_stepsCounterBeforeFoodDrop < MAX_STEPS_COUNTER_BEFORE_FOOD_DROP) && !cancellationToken.IsCancellationRequested)
                 {
-                    continue;
+                    WaitHandle.WaitAny(foodDropSignals); //Sleep until signalled, rather than using a whole CPU core to wait
                 }
-                m_stepsCounterBeforeFoodDrop = 0;
+                Interlocked.Exchange(ref m_stepsCounterBeforeFoodDrop, 0);
             }
         }
 
@@ -177,12 +190,28 @@ namespace Evolution.World
         /// <param name="food"></param>
         private void FoodExpired(Food food)
         {
-            lock(FoodLock2)
+            RemoveFood(food);
+        }
+
+        /// <summary>
+        /// Remove food from the world. Returns false if it was already gone, so that only one organism can ever eat it.
+        /// </summary>
+        /// <param name="food"></param>
+        /// <returns></returns>
+        private bool RemoveFood(Food food)
+        {
+            lock (FoodLock2)
             {
-                m_foods.TryRemove(food.Identifier, out _);
+                food.StopExpiryTimer();
+                if (!m_foods.TryRemove(food.Identifier, out _))
+                {
+                    return false;
+                }
                 m_foodExpired.Add(food.Identifier);
-                m_FoodsPos.TryRemove(food.PosKey, out _);
-            }            
+                //Only free the position if it belongs to this food, otherwise other food there would stay visible but could never be eaten
+                m_FoodsPos.TryRemove(new KeyValuePair<string, Guid>(food.PosKey, food.Identifier));
+                return true;
+            }
         }
 
         public bool AllowFoodDrop
@@ -205,7 +234,10 @@ namespace Evolution.World
             }
             set
             {
-                m_stepsCounterBeforeFoodDrop++;
+                if (Interlocked.Increment(ref m_stepsCounterBeforeFoodDrop) >= MAX_STEPS_COUNTER_BEFORE_FOOD_DROP)
+                {
+                    m_foodDropDue.Set();
+                }
             }
         }
 
@@ -317,8 +349,10 @@ namespace Evolution.World
                     IList<Food> foods = GetEatenFood(organism);
                     foreach (Food food in foods)
                     {
-                        organism.Consume(food);
-                        FoodExpired(food);
+                        if (RemoveFood(food))
+                        {
+                            organism.Consume(food);
+                        }
                     }
                     lock (OrganismLock)
                     {

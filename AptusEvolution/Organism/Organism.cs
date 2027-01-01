@@ -342,6 +342,9 @@ namespace Evolution.Replicator
                         val = cell.Propulsion.CurrentPositionOnCell;
                         isRandomMovement = true;
                     }
+                    //Record both axes, otherwise one is out of date after a change of direction and food is looked for in the wrong place
+                    cell.PrevPosition.X = cell.Position.X;
+                    cell.PrevPosition.Y = cell.Position.Y;
                     switch (val)
                     {
                         case Propulsion.PositionOnCell.LEFT:
@@ -651,9 +654,22 @@ namespace Evolution.Replicator
             }
 
             IList<Position> prunedPositions = new List<Position>(); //All the new positions of organism, pruned if 1 or more existed outside the bounds by removing those ones.
-            bool makeSureNewOrganismExistsInBoundary = true;
-            while(makeSureNewOrganismExistsInBoundary)
+            //Places to try building the organism from, in order. The last is the parent's own position, which is always in
+            //bounds, so this always finishes (previously a birth in certain corners of the world would loop forever).
+            int[][] startPositions =
             {
+                new int[] { startX, startY },
+                new int[] { minX + (widthOfParentOrganism * 2), minY + (heightOfParentOrganism * 2) },
+                new int[] { startX, minY + (heightOfParentOrganism * 2) },
+                new int[] { minX + (widthOfParentOrganism * 2), startY },
+                new int[] { minX, minY }
+            };
+            foreach (int[] startPosition in startPositions)
+            {
+                startX = startPosition[0];
+                startY = startPosition[1];
+                newPositions.Clear();
+
                 //for each new cell, start from minx and minus width, same with height
                 foreach(char character in geneticCode.Substring(0, geneticCode.IndexOf('|', 0)))
                 {
@@ -695,13 +711,9 @@ namespace Evolution.Replicator
                     }
                 }
 
-                if(prunedPositions.Count == 0)
+                if (prunedPositions.Count > 0)
                 {
-                    startX = minX + (widthOfParentOrganism * 2); //try the other direction to get it in bounds
-                    startY = minY + (heightOfParentOrganism * 2); //try the other direction to get it in bounds
-                } else
-                {
-                    makeSureNewOrganismExistsInBoundary = false;
+                    break;
                 }
             }
             
