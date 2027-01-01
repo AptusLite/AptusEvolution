@@ -52,8 +52,8 @@ namespace Evolution
             InitializeComponent();
             foreach (WayOfLife way in Enum.GetValues<WayOfLife>())
             {
-                key.Children.Add(new Rectangle { Width = 10, Height = 10, Fill = Colours.BrushOf(way), Margin = new Thickness(14, 0, 5, 0) });
-                key.Children.Add(new TextBlock { Text = way.ToString(), Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center });
+                key.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = Colours.BrushOf(way), Margin = new Thickness(14, 0, 5, 0) });
+                key.Children.Add(new TextBlock { Text = way.ToString(), VerticalAlignment = VerticalAlignment.Center });
             }
             tree.PointedAt += branch =>
             {
@@ -120,7 +120,7 @@ namespace Evolution
         {
             Species species = m_pointedAt ?? m_selected;
             TreeOfLife.Branch branch = m_view?.Rows.FirstOrDefault(row => row.Species == species);
-            body.Code = species?.GeneticCode;
+            body.Show(species?.GeneticCode, species?.Hue ?? 0);
             if (branch != null)
             {
                 string lived = branch.Alive > 0 ? $"Appeared at step {species.FirstStep:N0}. {branch.Alive} alive now" : $"Lived from step {species.FirstStep:N0} to {branch.LastStep:N0}";
@@ -156,11 +156,13 @@ namespace Evolution
                 line.Add(ancestor);
             }
             line.Reverse();
-            ancestryText.Text = line.Count == 1 ? "This is where it all began" : $"How it came to be, one change of body at a time. New cells are outlined, and lost ones are hollow ({line.Count - 1:N0} changes" +
+            ancestryText.Text = line.Count == 1 ? "This is where it all began" : $"How it came to be, one change of body at a time. New cells are circled, and lost ones are hollow ({line.Count - 1:N0} changes" +
                 (line.Count > MOST_ANCESTORS ? $", the last {MOST_ANCESTORS} shown):" : "):");
             foreach (Species ancestor in line.TakeLast(MOST_ANCESTORS))
             {
-                ancestry.Children.Add(new BodyPicture { Before = ancestor.Parent?.GeneticCode, Code = ancestor.GeneticCode, Width = ANCESTOR_WIDTH, ToolTip = $"Step {ancestor.FirstStep:N0}:  {ancestor.GeneticCode.Body}" });
+                BodyPicture picture = new BodyPicture { Width = ANCESTOR_WIDTH, LargestCell = 14, ToolTip = $"Step {ancestor.FirstStep:N0}:  {ancestor.GeneticCode.Body}" };
+                picture.Show(ancestor.GeneticCode, ancestor.Hue, BodyArt.ALL_CELLS, ancestor.Parent?.GeneticCode);
+                ancestry.Children.Add(picture);
             }
             ancestryScroll.ScrollToRightEnd();
         }

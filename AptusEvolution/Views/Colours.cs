@@ -25,11 +25,19 @@ namespace Evolution
     public static class Colours
     {
         //In the order of CellType:                       Leaf      Mouth     Tail      Spike     Shell     Eye       Plain
-        private static readonly int[] s_cells = {         0x35D04A, 0xFF9A1F, 0x4A8CFF, 0xFFFFFF, 0x9AA0A8, 0xFF50E0, 0x00FFFF };
-        public const int FOOD = 0xB01818;
+        private static readonly int[] s_cells = {         0x6FBF4B, 0xF0A08A, 0x8FA6E8, 0xF4EBD6, 0x8C8478, 0xFDFDF6, 0x5FC9CF };
+        public const int FOOD = 0xB27650;
 
         //In the order of WayOfLife:                      Plant     Scavenger Grazer    Hunter
-        private static readonly int[] s_waysOfLife = {    0x35D04A, 0xE04848, 0xFF9A1F, 0xFFFFFF };
+        private static readonly int[] s_waysOfLife = {    0x7CC35A, 0xD9705F, 0xE6A04B, 0xF4EBD6 };
+
+        /// <summary>
+        /// When a cell is too small to draw as more than a dot, it has the colour of its skin as well
+        /// </summary>
+        public static int FromAfar(CellType type)
+        {
+            return type == CellType.Mouth ? 0xDB8672 : Of(type);
+        }
 
         public static int Of(CellType type)
         {
@@ -51,6 +59,13 @@ namespace Evolution
             SolidColorBrush brush = new SolidColorBrush(Color.FromRgb((byte)(colour >> 16), (byte)(colour >> 8), (byte)colour));
             brush.Freeze();
             return brush;
+        }
+
+        public static Pen PenOf(int colour, double thickness)
+        {
+            Pen pen = new Pen(BrushOf(colour), thickness);
+            pen.Freeze();
+            return pen;
         }
     }
 }

@@ -7,16 +7,16 @@ The Aptus evolution program shows a process of evolution via natural selection.
 
 It is governed by the following rules, and these rules only: 
 	# Light falls from the top of the world, and fades with depth. Leaves take it, and shade whatever is below them
-	# Food 'red' is what the dead leave behind, and slowly sinks. None falls from above unless you raise the Food Rate. Each item gives 4 energy points to the organism that eats it
+	# Food is what the dead leave behind, and slowly sinks. None falls from above unless you turn that on in Settings. Each item gives 4 energy points to the organism that eats it
 	# Life begins as ten identical single leaves. Everything else has to evolve
 	# Organisms grow from a genetic code, which places six types of cell:
-	## Leaf 'green' makes energy from light
-	## Mouth 'orange' eats food, and bites leaves. It must then digest before it can eat again
-	## Tail 'blue' pushes the organism forwards, if there is clear water behind it
-	## Spike 'white' destroys the cells it touches, except shells. Two spikes destroy each other
+	## Leaf: makes energy from light
+	## Mouth: eats food, and bites leaves. It must then digest before it can eat again
+	## Tail: pushes the organism forwards, if there is clear water behind it
+	## Spike: destroys the cells it touches, except shells. Two spikes destroy each other
 	## A mouth that touches a spike of its own body catches what the spike destroys
-	## Shell 'grey' cannot be harmed, but is heavy
-	## Eye 'pink' sees what is nearby
+	## Shell: cannot be harmed, but is heavy
+	## Eye: sees what is nearby
 	# The code can name a part and use it many times. M>1>1,TvS is a mouth with two copies of a tail and spike. Changing a part changes every copy
 	# Parts can also be grown on both sides of the body at once. 4, 5 and 6 are parts 1, 2 and 3 with their mirror images
 	# Organisms face the way they swim. Heavy bodies are slower, and so are wide ones, as the water resists them
@@ -32,7 +32,9 @@ It is governed by the following rules, and these rules only:
 
 Nothing in the program describes a plant, a scavenger, a grazer or a hunter, tells anything to chase or flee, or favours heads or symmetry. The counts on screen only report where each organism gets its energy.
 
-To see how they came to be, open Tree of Life in the menu. Each line is a species, and each branch is the mutation that began it. Click a line to light up its ancestors, back to the first leaf.
+The water on screen is as bright as the light that really reaches it, so you can see the shade below the leaves. Zoom with the mouse wheel, and drag to move. Click an organism to follow it.
+
+To see how they came to be, open Tree of Life. Each line is a species, and each branch is the mutation that began it. Click a line to light up its ancestors, back to the first leaf.
 
 Those are the rules, everything is governed by them. Their numbers are in AptusEvolution/World/Rules.cs and App.config, if you would like to experiment.
 

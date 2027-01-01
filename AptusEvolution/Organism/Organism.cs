@@ -55,6 +55,17 @@ namespace Evolution.Replicator
         /// </summary>
         public Cell Eye { get; private set; }
 
+        /// <summary>
+        /// Quarter turns to the right from facing up
+        /// </summary>
+        public int Facing
+        {
+            get
+            {
+                return m_facing;
+            }
+        }
+
         //Where the first cell is, or would be if it has been lost
         public int X { get; private set; }
         public int Y { get; private set; }

@@ -27,12 +27,19 @@ namespace Evolution.World
     /// </summary>
     public class Species
     {
+        private const double HUE_CHANGE = 0.35;
+
         public Species Parent { get; }              //null for the first
         public GeneticCode GeneticCode { get; }     //of the first of its kind. The rest have the same body, but can differ in behaviour
         public long FirstStep { get; }
         public long LastStep { get; private set; }  //only when none are left
         public int Alive { get; private set; }
         public int MostAlive { get; private set; }
+
+        /// <summary>
+        /// Only for drawing. The colour of its skin, from 0 to 1 and round again, which is close to that of the species it came from.
+        /// </summary>
+        public double Hue { get; }
 
         private readonly int[] m_waysOfLife = new int[Enum.GetValues<WayOfLife>().Length];  //how each one that died had lived
         private List<(long Step, int Alive)> m_history = new List<(long, int)>();
@@ -42,6 +49,20 @@ namespace Evolution.World
             Parent = parent;
             GeneticCode = geneticCode;
             FirstStep = step;
+            Hue = parent == null ? 0 : parent.Hue + (ShadeOf(geneticCode.Body) - 0.5) * HUE_CHANGE;
+        }
+
+        /// <summary>
+        /// A number from 0 to 1 that is always the same for the same body. It must not use Chance, as that would change history.
+        /// </summary>
+        private static double ShadeOf(string body)
+        {
+            uint mixed = 2166136261;
+            foreach (char letter in body)
+            {
+                mixed = unchecked((mixed ^ letter) * 16777619);
+            }
+            return (mixed >> 8 & 0xFFFF) / 65535.0;
         }
 
         public IReadOnlyList<int> WaysOfLife

@@ -6,8 +6,8 @@
         xmlns:local="clr-namespace:Evolution"
         mc:Ignorable="d"
         WindowStartupLocation="CenterScreen"
-        Background="Black"
-        Title="Aptus Evolution" Height="1000" Width="900">
+        Style="{DynamicResource ResourceKey=MyWindow}"
+        Title="About Aptus Evolution" Height="800" Width="900">
     <Grid>
         <Grid>
             <Grid.RowDefinitions>
@@ -18,7 +18,7 @@
                 <Image x:Name="MyImage"/>
             </Label>
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <TextBlock Foreground="White" TextAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap">
+            <TextBlock LineHeight="20" Margin="30,0,30,20" TextWrapping="Wrap">
                 License
                 <LineBreak/>
                 Aptus Evolution - An Evolution Simulation<LineBreak/>
@@ -42,16 +42,16 @@
                 <LineBreak/>
                 It is governed by the following rules, and these rules only: <LineBreak/>
                 # Light falls from the top of the world, and fades with depth. Leaves take it, and shade whatever is below them<LineBreak/>
-                # Food 'red' is what the dead leave behind, and slowly sinks. None falls from above unless you raise the Food Rate. Each item gives 4 energy points to the organism that eats it<LineBreak/>
+                # Food is what the dead leave behind, and slowly sinks. None falls from above unless you turn that on in Settings. Each item gives 4 energy points to the organism that eats it<LineBreak/>
                 # Life begins as ten identical single leaves. Everything else has to evolve<LineBreak/>
                 # Organisms grow from a genetic code, which places six types of cell:<LineBreak/>
-                ## Leaf 'green' makes energy from light<LineBreak/>
-                ## Mouth 'orange' eats food, and bites leaves. It must then digest before it can eat again<LineBreak/>
-                ## Tail 'blue' pushes the organism forwards, if there is clear water behind it<LineBreak/>
-                ## Spike 'white' destroys the cells it touches, except shells. Two spikes destroy each other<LineBreak/>
+                ## Leaf: makes energy from light<LineBreak/>
+                ## Mouth: eats food, and bites leaves. It must then digest before it can eat again<LineBreak/>
+                ## Tail: pushes the organism forwards, if there is clear water behind it<LineBreak/>
+                ## Spike: destroys the cells it touches, except shells. Two spikes destroy each other<LineBreak/>
                 ## A mouth that touches a spike of its own body catches what the spike destroys<LineBreak/>
-                ## Shell 'grey' cannot be harmed, but is heavy<LineBreak/>
-                ## Eye 'pink' sees what is nearby<LineBreak/>
+                ## Shell: cannot be harmed, but is heavy<LineBreak/>
+                ## Eye: sees what is nearby<LineBreak/>
                 # The code can name a part and use it many times. M>1>1,TvS is a mouth with two copies of a tail and spike. Changing a part changes every copy<LineBreak/>
                 # Parts can also be grown on both sides of the body at once. 4, 5 and 6 are parts 1, 2 and 3 with their mirror images<LineBreak/>
                 # Organisms face the way they swim. Heavy bodies are slower, and so are wide ones, as the water resists them<LineBreak/>
@@ -65,7 +65,9 @@
                 # Nothing can harm an organism more than twice its own size<LineBreak/>
                 # Organisms die when they run out of energy or cells, or of old age. Their cells become food, holding any energy they had stored<LineBreak/>
                 <LineBreak/>
-                To see how organisms came to be, open Tree of Life in the menu. Click a line to light up its ancestors, back to the first leaf<LineBreak/>
+                The water is as bright as the light that really reaches it, so you can see the shade below the leaves<LineBreak/>
+                Zoom with the mouse wheel, and drag to move. Click an organism to follow it<LineBreak/>
+                To see how organisms came to be, open Tree of Life. Click a line to light up its ancestors, back to the first leaf<LineBreak/>
                 <LineBreak/>
                 Those are the rules, everything is governed by them.
             </TextBlock>

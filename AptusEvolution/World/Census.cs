@@ -91,8 +91,8 @@ namespace Evolution.World
         /// </summary>
         public string DescribeSizes()
         {
-            return $"Largest alive: {LargestAlive} cells     Most kinds of cell in a body: {MostKindsOfCell}     " +
-                $"Swimmers: {Swimmers} (average {AverageMoverSize:F1} cells)     With a head: {WithHead}     Symmetrical: {Symmetrical}";
+            return $"Largest alive: {LargestAlive} cells\nMost kinds of cell in a body: {MostKindsOfCell}\n" +
+                $"Swimmers: {Swimmers} (average {AverageMoverSize:F1} cells)\nWith a head: {WithHead}\nSymmetrical: {Symmetrical}";
         }
 
         /// <summary>
@@ -100,14 +100,13 @@ namespace Evolution.World
         /// </summary>
         public string DescribeSight()
         {
-            return Seeing == 0 ? "Seeing: 0" : $"Seeing: {Seeing}     Most common reaction: {CommonestReactions} ({CommonestReactions.Describe()})";
+            return Seeing == 0 ? "Seeing: 0" : $"Seeing: {Seeing}\nMost common reaction: {CommonestReactions} ({CommonestReactions.Describe()})";
         }
 
         public override string ToString()
         {
             string body = CommonestBody.Length > LONGEST_BODY_SHOWN ? CommonestBody.Substring(0, LONGEST_BODY_SHOWN) + "..." : CommonestBody;
-            return $"Plants: {CountOf(WayOfLife.Plant)}     Scavengers: {CountOf(WayOfLife.Scavenger)}     Grazers: {CountOf(WayOfLife.Grazer)}     " +
-                $"Hunters: {CountOf(WayOfLife.Hunter)}     Species: {Species}     Most common: {body} ({CommonestPercent}%)";
+            return $"Species: {Species}\nMost common: {body} ({CommonestPercent}%)";
         }
     }
 }

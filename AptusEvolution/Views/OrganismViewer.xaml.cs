@@ -21,7 +21,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Windows;
-using System.Windows.Media;
 
 namespace Evolution
 {
@@ -32,76 +31,15 @@ namespace Evolution
     {
         private const string FILE_TYPE_EXTENSION = "evohistory";
         private const string DELIMITER = "$";
-        private const float SCALE_VALUE = 1.1f;
-        private const int START_SCALE = 16;
-        private ScaleTransform canvasScaleTransform;
 
         public OrganismViewer()
         {
             InitializeComponent();
-            OrganismViewerViewModel.SetUpdateUIThread = new Action(UpdateCanvas);
-            OrganismViewerViewModel.ClearCanvasUIThread = new Action(ClearCanvasUIThread);
-            OrganismViewerViewModel.SetAddToCanvasThread = new Action<double, double, CellType>(this.AddCellItemView);
+            OrganismViewerViewModel.ShowBodyUIThread = code => this.Dispatcher.Invoke(() => body.Show(code));
             if(World.Environment.LastOrganismToDie == null)
             {
                 this.save.IsEnabled = false;
             }
-            canvasScaleTransform = new ScaleTransform();
-            this.canvas.RenderTransform = canvasScaleTransform;
-            canvasScaleTransform.ScaleX *= START_SCALE;
-            canvasScaleTransform.ScaleY *= START_SCALE;
-            this.canvas.Width = (this.canvas.ActualWidth / 2);
-            this.canvas.Height = (this.canvas.ActualHeight / 2);
-            this.MouseWheel += (sender, e) =>
-            {
-                if (e.Delta > 0)
-                {
-                    canvasScaleTransform.ScaleX *= SCALE_VALUE;
-                    canvasScaleTransform.ScaleY *= SCALE_VALUE;
-                    this.canvas.Width = (this.canvas.ActualWidth / 2);
-                    this.canvas.Height = (this.canvas.ActualHeight / 2);
-                }
-                else
-                {
-                    canvasScaleTransform.ScaleX /= SCALE_VALUE;
-                    canvasScaleTransform.ScaleY /= SCALE_VALUE;
-                    this.canvas.Width = (this.canvas.ActualWidth / 2);
-                    this.canvas.Height = (this.canvas.ActualHeight / 2);
-                }
-            };
-        }
-
-        public void UpdateUiThread()
-        {
-            canvas.InvalidateVisual();
-        }
-
-        private void UpdateCanvas()
-        {
-            this.Dispatcher.Invoke(UpdateUiThread);
-        }
-
-        public void ClearCanvasUIThread()
-        {
-            void ClearCanvasRects()
-            {
-                canvas.Clear();
-            }
-            this.Dispatcher.Invoke(ClearCanvasRects);
-        }
-
-        private void AddCellItemView(double left, double top, CellType type)
-        {
-            this.Dispatcher.Invoke(() => canvas.rects.Add(new EvolutionCanvas.MyRect()
-            {
-                Brush = Colours.BrushOf(type),
-                Rect = new Rect(canvas.ActualWidth / 2 + left, canvas.ActualHeight / 2 + top, 1.0f, 1.0f)
-            }));
-        }
-
-        private void Exit_Click(object sender, RoutedEventArgs e)
-        {
-            this.Close();
         }
 
         private void Open_Click(object sender, RoutedEventArgs e)

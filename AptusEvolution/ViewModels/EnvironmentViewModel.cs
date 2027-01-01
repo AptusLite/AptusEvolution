@@ -35,19 +35,17 @@ namespace Evolution
     {
         public enum STATE { RESET, RUNNING, PAUSED, EXTINCT, FASTFORWARD};
 
+        private Task m_run = Task.CompletedTask;
+
         public int PetriDishBorderThickness { get; } = Convert.ToInt16(ConfigurationManager.AppSettings["PetriDishBorderThickness"]);
 
         public event PropertyChangedEventHandler PropertyChanged;
 
         private World.Environment SimulationEnvironment { get; set; }
         private ClockTimer.Timer m_stopWatch;
-        private int[] m_pixels = new int[0];
 
         public static  int RunningFPSCounter { get; set; } //This is current running caculated frames per second, esentially equivalent to steps per second
-        public static EvolutionCanvas SetCanvas { get; set; } = null;
-        public static Action ClearCanvasUIThread { get; set; } = null;
-        public static Action<int[], int, int> ShowPictureUIThread { get; set; } = null;
-        public static Action<double, double> SetPetriDishSize { get; set; } = null;
+        public PictureExchange Pictures { get; } = new PictureExchange();   //for the window to draw
 
         private const int FAST_FORWARD_UPDATE_MILLISECONDS = 100;
         private const int CENSUS_MILLISECONDS = 250;    //any faster is hard to read
@@ -70,7 +68,7 @@ namespace Evolution
                 {
                     _startSimulator = new RelayCommand(
                         p => this.StartRun(),
-                        p => this.CanRun());
+                        p => this.ReturnTrue());
                 }
                 return _startSimulator;
             }
@@ -88,6 +86,21 @@ namespace Evolution
                         p => this.CanReset());
                 }
                 return _resetSimulator;
+            }
+        }
+
+        private ICommand _newWorld = null;
+        public ICommand NewWorldCommand
+        {
+            get
+            {
+                if (_newWorld == null)
+                {
+                    _newWorld = new RelayCommand(
+                        p => this.NewWorld(),
+                        p => this.ReturnTrue());
+                }
+                return _newWorld;
             }
         }
 
@@ -131,7 +144,7 @@ namespace Evolution
                 {
                     _fastForwardSimulator = new RelayCommand(
                         p => this.FastForward(),
-                        p => this.CanFastForward());
+                        p => this.ReturnTrue());
                 }
                 return _fastForwardSimulator;
             }
@@ -192,14 +205,14 @@ namespace Evolution
                 ShowDisplay = false;
                 State = STATE.FASTFORWARD;
                 StopTheme();
-                FastForwardContent = "Stop";
+                FastForwardContent = "Normal speed";
             } 
             else if(State == STATE.FASTFORWARD)
             {
                 ShowDisplay = true;
                 State = STATE.RUNNING;
                 PlayTheme();
-                FastForwardContent = "Fast Forward >>";
+                FastForwardContent = "Fast forward";
             }
             EnableDisableBtnsBasedOnState(State);
         }
@@ -232,12 +245,28 @@ namespace Evolution
             EnableDisableBtnsBasedOnState(State);
         }
 
+        /// <summary>
+        /// End this world, and begin another once it has stopped
+        /// </summary>
+        private async void NewWorld()
+        {
+            ShowDisplay = true;
+            FastForwardContent = "Fast forward";
+            Reset();
+            await m_run;
+            StartRun();
+        }
+
         private void StartRun()
         {
+            if (!CanRun())
+            {
+                return;
+            }
             PauseContent = "Pause";
             State = STATE.RUNNING;
             PlayTheme();
-            Task.Run(() => Run());
+            m_run = Task.Run(() => Run());
             EnableDisableBtnsBasedOnState(State);
         }
 
@@ -295,8 +324,11 @@ namespace Evolution
 
         private void OrganismViewer()
         {
-            State = STATE.RESET;
-            IsExtinct = false; //Close the popup, if it is open, as this is required is extinction occured and the user opened the OrganismViewer via the popup
+            if (State == STATE.EXTINCT)
+            {
+                State = STATE.RESET;
+                IsExtinct = false; //close the message about it
+            }
             OrganismViewer organismViewer = new OrganismViewer();
             organismViewer.Show();
         }
@@ -342,23 +374,23 @@ namespace Evolution
                     if (ShowDisplay || hasExtinctionOccured || dt >= nextUpdate)
                     {
                         nextUpdate = dt.AddMilliseconds(FAST_FORWARD_UPDATE_MILLISECONDS);
-                        if (ShowDisplay)
-                        {
-                            ShowPicture();
-                        }
-
-                        //Set properties to be updated with value from SimulationEnvironment
-                        OrganismCount = SimulationEnvironment.OrganismCount;
-                        FoodCount = SimulationEnvironment.FoodCount;
-                        LargestOrganismSize = SimulationEnvironment.LargestOrganismSize;
-                        HighestGenerationCount = SimulationEnvironment.HighestGenerationCount;
+                        Pictures.Show(SimulationEnvironment);
                         if (hasExtinctionOccured || dt >= nextCensus)
                         {
                             nextCensus = dt.AddMilliseconds(CENSUS_MILLISECONDS);
+                            OrganismCount = SimulationEnvironment.OrganismCount;
+                            FoodCount = SimulationEnvironment.FoodCount;
+                            LargestOrganismSize = SimulationEnvironment.LargestOrganismSize;
+                            HighestGenerationCount = SimulationEnvironment.HighestGenerationCount;
+                            StepCount = SimulationEnvironment.CurrentStep;
                             World.Census census = new World.Census(SimulationEnvironment.Organisms);
                             Census = census.ToString();
                             Sizes = census.DescribeSizes();
                             Sight = census.DescribeSight();
+                            Plants = census.CountOf(WayOfLife.Plant);
+                            Scavengers = census.CountOf(WayOfLife.Scavenger);
+                            Grazers = census.CountOf(WayOfLife.Grazer);
+                            Hunters = census.CountOf(WayOfLife.Hunter);
                         }
                     }
 
@@ -414,7 +446,7 @@ namespace Evolution
         /// </summary>
         private void ResetOrExtinctionHasOccured()
         {
-            ClearCanvasUIThread.Invoke();
+            Pictures.Clear();
             m_stopWatch.Stop();
             FramesPerSecond = "0";
         }
@@ -436,7 +468,7 @@ namespace Evolution
         {
             State = STATE.EXTINCT;
             ShowDisplay = true;
-            FastForwardContent = "Fast Forward >>";
+            FastForwardContent = "Fast forward";
             IsExtinct = true;
             EnableDisableBtnsBasedOnState(State);
         }
@@ -458,34 +490,79 @@ namespace Evolution
             }
         }
 
-        /// <summary>
-        /// Paint the whole world, one pixel for each square
-        /// </summary>
-        private void ShowPicture()
-        {
-            int width = SimulationEnvironment.Width, height = SimulationEnvironment.Height;
-            if (m_pixels.Length != width * height)
-            {
-                m_pixels = new int[width * height];
-            }
-            Array.Clear(m_pixels, 0, m_pixels.Length);
-            foreach (Food food in SimulationEnvironment.Foods)
-            {
-                m_pixels[food.Y * width + food.X] = Colours.FOOD;
-            }
-            foreach (Organism organism in SimulationEnvironment.Organisms)
-            {
-                foreach (Cell cell in organism.Cells)
-                {
-                    m_pixels[cell.Y * width + cell.X] = Colours.Of(cell.Type);
-                }
-            }
-            ShowPictureUIThread.Invoke(m_pixels, width, height);
-        }
-
         private void CalculateFPSTimedEvent(Object source, System.Timers.ElapsedEventArgs e)
         {
             FramesPerSecond = Convert.ToString(RunningFPSCounter);
+        }
+
+        private long m_stepCount = 0;
+        public long StepCount
+        {
+            get
+            {
+                return m_stepCount;
+            }
+            set
+            {
+                m_stepCount = value;
+                NotifyPropertyChanged();
+            }
+        }
+
+        private int m_plants = 0;
+        public int Plants
+        {
+            get
+            {
+                return m_plants;
+            }
+            set
+            {
+                m_plants = value;
+                NotifyPropertyChanged();
+            }
+        }
+
+        private int m_scavengers = 0;
+        public int Scavengers
+        {
+            get
+            {
+                return m_scavengers;
+            }
+            set
+            {
+                m_scavengers = value;
+                NotifyPropertyChanged();
+            }
+        }
+
+        private int m_grazers = 0;
+        public int Grazers
+        {
+            get
+            {
+                return m_grazers;
+            }
+            set
+            {
+                m_grazers = value;
+                NotifyPropertyChanged();
+            }
+        }
+
+        private int m_hunters = 0;
+        public int Hunters
+        {
+            get
+            {
+                return m_hunters;
+            }
+            set
+            {
+                m_hunters = value;
+                NotifyPropertyChanged();
+            }
         }
 
         private int m_organismCount = 0;
@@ -628,7 +705,7 @@ namespace Evolution
         {
             get
             {
-               return "FPS - " + m_fps;
+               return $"{m_fps:N0} steps a second";
             }
             set
             {
@@ -773,7 +850,7 @@ namespace Evolution
             }
         }
 
-        private string m_fastForwardContent = "Fast Forward >>";
+        private string m_fastForwardContent = "Fast forward";
         public string FastForwardContent
         {
             get
@@ -795,12 +872,7 @@ namespace Evolution
             }
             set
             {
-                if(State == STATE.RESET || State == STATE.EXTINCT)
-                {
-                    World.Environment.WorldHeight = Convert.ToInt32(value);
-                    SetPetriDishSize.Invoke(World.Environment.WorldWidth, World.Environment.WorldHeight);
-                }
-                
+                World.Environment.WorldHeight = Convert.ToInt32(value); //for the next world
             }
         }
 
@@ -812,11 +884,7 @@ namespace Evolution
             }
             set
             {
-                if (State == STATE.RESET || State == STATE.EXTINCT)
-                {
-                    World.Environment.WorldWidth = Convert.ToInt32(value);
-                    SetPetriDishSize.Invoke(World.Environment.WorldWidth, World.Environment.WorldHeight);
-                }
+                World.Environment.WorldWidth = Convert.ToInt32(value); //for the next world
             }
         }
 

@@ -36,9 +36,7 @@ namespace Evolution
         public Organism OriginalAncestor { get; set; }
         public static IList<Organism> Organisms { get; set; }
 
-        public static Action SetUpdateUIThread { get; set; } = null;
-        public static Action ClearCanvasUIThread { get; set; } = null;
-        public static Action<double, double, CellType> SetAddToCanvasThread { get; set; } = null;
+        public static Action<GeneticCode> ShowBodyUIThread { get; set; } = null;
 
         private static STATE s_state = STATE.STOP;
 
@@ -72,8 +70,8 @@ namespace Evolution
                 if (_next == null)
                 {
                     _next = new RelayCommand(
-                        p => this.NextOrganism(),
-                        p => this.CanStep());
+                        p => this.StepTo(1),
+                        p => true);
                 }
                 return _next;
             }
@@ -88,7 +86,7 @@ namespace Evolution
                 {
                     _end = new RelayCommand(
                         p => this.EndOrganism(),
-                        p => this.CanStep());
+                        p => true);
                 }
                 return _end;
             }
@@ -103,7 +101,7 @@ namespace Evolution
                 {
                     _start = new RelayCommand(
                         p => this.StartOrganism(),
-                        p => this.CanStep());
+                        p => true);
                 }
                 return _start;
             }
@@ -117,8 +115,8 @@ namespace Evolution
                 if (_prev == null)
                 {
                     _prev = new RelayCommand(
-                        p => this.PrevOrganism(),
-                        p => this.CanStep());
+                        p => this.StepTo(-1),
+                        p => true);
                 }
                 return _prev;
             }
@@ -133,9 +131,25 @@ namespace Evolution
                 {
                     _play = new RelayCommand(
                         p => this.PlaySteps(),
-                        p => this.CanPlay());
+                        p => true);
                 }
                 return _play;
+            }
+        }
+
+        private void StepTo(int direction)
+        {
+            if (!CanStep() || Organisms == null)
+            {
+                return;
+            }
+            if (direction > 0)
+            {
+                NextOrganism();
+            }
+            else
+            {
+                PrevOrganism();
             }
         }
 
@@ -155,6 +169,10 @@ namespace Evolution
 
         private void PlaySteps()
         {
+            if (!CanPlay())
+            {
+                return;
+            }
             Action playAction = () =>
             {
                 s_state = STATE.PLAY;
@@ -231,12 +249,7 @@ namespace Evolution
             if (Index > 0)
             {
                 Index--;
-                ClearCanvasUIThread.Invoke();
-                foreach (GeneticCode.GrownCell cell in Organisms[Index].GeneticCode.Cells)
-                {
-                    SetAddToCanvasThread.Invoke(cell.X, cell.Y, cell.Type);
-                }
-                SetUpdateUIThread.Invoke();
+                ShowBodyUIThread.Invoke(Organisms[Index].GeneticCode);
                 GenerationCount = Organisms[Index].GenerationCount;
                 MutationCount = Organisms[Index].MutationCount;
                 OrganismSize = Organisms[Index].GeneticCode.Cells.Count;
@@ -248,12 +261,20 @@ namespace Evolution
 
         private void EndOrganism()
         {
+            if (!CanStep() || Organisms == null)
+            {
+                return;
+            }
             Index = 1;
             NextOrganism();
         }
 
         private void StartOrganism()
         {
+            if (!CanStep() || Organisms == null)
+            {
+                return;
+            }
             Index = Organisms.Count - 2;
             PrevOrganism();
         }
@@ -263,12 +284,7 @@ namespace Evolution
             if (Index < Organisms.Count - 1)
             {
                 ++Index;
-                ClearCanvasUIThread.Invoke();
-                foreach (GeneticCode.GrownCell cell in Organisms[Index].GeneticCode.Cells)
-                {
-                    SetAddToCanvasThread.Invoke(cell.X, cell.Y, cell.Type);
-                }
-                SetUpdateUIThread.Invoke();
+                ShowBodyUIThread.Invoke(Organisms[Index].GeneticCode);
                 GenerationCount = Organisms[Index].GenerationCount;
                 MutationCount = Organisms[Index].MutationCount;
                 OrganismSize = Organisms[Index].GeneticCode.Cells.Count;
