@@ -37,6 +37,7 @@ namespace Evolution.World
         public static string FirstLife { get; set; } = "L";
         private const int FIRST_TURN_STEPS = 120;
         public static int FirstMutationPercent { get; set; } = 20;
+        private const string FIRST_REACTIONS = "F+";    //does nothing without an eye, but makes the first eye worth having
 
         private const int MIN_WORLD_SIZE = 20;
         private const int TRIES_TO_PLACE_CHILD = 10;
@@ -64,6 +65,7 @@ namespace Evolution.World
         private readonly Food[] m_foodAt;
         private readonly Cell[] m_topLeafInColumn;      //others follow by NextLeafBelow
         private readonly double[] m_lightAtRow;
+        private readonly List<(int Across, int Down)> m_inSight = new List<(int, int)>();   //every square an eye can see, nearest first
 
         private List<Organism> m_organisms = new List<Organism>();
         private readonly List<(Cell Cell, Organism By)> m_spiked = new List<(Cell, Organism)>();
@@ -92,11 +94,23 @@ namespace Evolution.World
             {
                 m_lightAtRow[y] = Rules.LightAt(y);
             }
+            for (int distance = 0; distance <= Rules.Sight; distance++)
+            {
+                for (int across = -distance; across <= distance; across++)
+                {
+                    int down = distance - Math.Abs(across);
+                    m_inSight.Add((across, down));
+                    if (down != 0)
+                    {
+                        m_inSight.Add((across, -down));
+                    }
+                }
+            }
         }
 
         public void PopulateDefaultNumbersOfOrganismsAndFoodAtStart()
         {
-            GeneticCode code = new GeneticCode(FirstLife, Movement.RANDOM, FIRST_TURN_STEPS, FirstMutationPercent);
+            GeneticCode code = new GeneticCode(FirstLife, Movement.RANDOM, FIRST_TURN_STEPS, FirstMutationPercent, new Reactions(FIRST_REACTIONS));
             for (int i = 0; i < DefaultOrganismAmtAtStart; i++)
             {
                 //Near the surface, where there is light
@@ -141,6 +155,10 @@ namespace Evolution.World
             ShineLight();
             UseSpikes();
             UseMouths();
+            if (CurrentStep % Rules.LookEvery == 0)
+            {
+                LookAndReact();
+            }
             LiveDieAndReplicate();
             ClearCells();
         }
@@ -314,6 +332,77 @@ namespace Evolution.World
                 }
             }
             return 0;
+        }
+
+        /// <summary>
+        /// Each organism that can see and move turns towards or away from the nearest thing that matters most to it
+        /// </summary>
+        private void LookAndReact()
+        {
+            foreach (Organism organism in m_organisms)
+            {
+                if (!organism.CanSeeAndMove || !React(organism))
+                {
+                    organism.StopReacting();
+                }
+            }
+        }
+
+        private bool React(Organism organism)
+        {
+            Reactions reactions = organism.GeneticCode.Reactions;
+            int best = reactions.Count;
+            int bestAcross = 0, bestDown = 0;
+            foreach ((int across, int down) in m_inSight)
+            {
+                int x = organism.Eye.X + across;
+                int y = organism.Eye.Y + down;
+                if (!IsInWorld(x, y))
+                {
+                    continue;
+                }
+                int square = y * m_stride + x;
+                if (m_foodAt[square] == null && m_cellsAt[square] == null)
+                {
+                    continue;
+                }
+                for (int i = 0; i < best; i++) //only a more important one could change its mind, as the nearest squares come first
+                {
+                    if (IsSeen(reactions[i].Seen, square, organism))
+                    {
+                        best = i;
+                        bestAcross = across;
+                        bestDown = down;
+                    }
+                }
+                if (best == 0)
+                {
+                    break;
+                }
+            }
+            if (best == reactions.Count)
+            {
+                return false;
+            }
+            int direction = reactions[best].IsTowards ? 1 : -1;
+            organism.React(bestAcross * direction, bestDown * direction, Width, Height);
+            return true;
+        }
+
+        private bool IsSeen(int seen, int square, Organism by)
+        {
+            if (seen == Reactions.FOOD)
+            {
+                return m_foodAt[square] != null;
+            }
+            for (Cell cell = m_cellsAt[square]; cell != null; cell = cell.NextInSquare)
+            {
+                if ((int)cell.Type == seen && !cell.IsDestroyed && cell.Owner != by && !cell.Owner.IsCloseFamily(by))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void LiveDieAndReplicate()

@@ -24,8 +24,8 @@ namespace Evolution
     /// </summary>
     public static class Colours
     {
-        //In the order of CellType:                       Leaf      Mouth     Tail      Spike     Shell     Plain
-        private static readonly int[] s_cells = {         0x35D04A, 0xFF9A1F, 0x4A8CFF, 0xFFFFFF, 0x9AA0A8, 0x00FFFF };
+        //In the order of CellType:                       Leaf      Mouth     Tail      Spike     Shell     Eye       Plain
+        private static readonly int[] s_cells = {         0x35D04A, 0xFF9A1F, 0x4A8CFF, 0xFFFFFF, 0x9AA0A8, 0xFF50E0, 0x00FFFF };
         public const int FOOD = 0xB01818;
 
         public static int Of(CellType type)

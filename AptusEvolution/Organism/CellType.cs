@@ -26,6 +26,7 @@ namespace Evolution.Replicator
         Tail,   //moves the organism
         Spike,  //destroys cells it touches
         Shell,  //cannot be harmed
+        Eye,    //sees what is nearby, so that the organism can react
         Plain   //does nothing. Only found in histories saved before cells had types
     }
 }

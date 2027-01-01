@@ -125,7 +125,7 @@ namespace Evolution
                         string geneticCode = organismSectionDetails[0];
                         int generationCount = Convert.ToInt32(organismSectionDetails[1]);
                         int mutationCount = Convert.ToInt32(organismSectionDetails[2]);
-                        organisms.Add(new Organism(new GeneticCode(geneticCode), generationCount, mutationCount));
+                        organisms.Add(new Organism(GeneticCode.Parse(geneticCode), generationCount, mutationCount));
                         line = sr.ReadLine();
                     }
                 }
@@ -153,7 +153,7 @@ namespace Evolution
                     {
                         int generationCount = organism.GenerationCount;
                         int mutationCount = organism.MutationCount;
-                        string geneticCode = organism.GeneticCode.Body;
+                        string geneticCode = organism.GeneticCode.ToString();
                         sw.WriteLine(geneticCode + DELIMITER + generationCount + DELIMITER + mutationCount);
                     }
                     sw.Flush();

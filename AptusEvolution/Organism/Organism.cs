@@ -47,6 +47,11 @@ namespace Evolution.Replicator
         public double Upkeep { get; private set; }
         public double Speed { get; private set; }
 
+        /// <summary>
+        /// One of its eyes, or null if it has none. One is enough to see with.
+        /// </summary>
+        public Cell Eye { get; private set; }
+
         //Where the first cell is, or would be if it has been lost
         public int X { get; private set; }
         public int Y { get; private set; }
@@ -56,6 +61,7 @@ namespace Evolution.Replicator
         private int m_stepsSinceTurn;
         private int m_headingX;
         private int m_headingY;
+        private bool m_isReacting;
 
         private readonly double[] m_energyFrom = new double[s_waysOfLife];
         public WayOfLife WayOfLife { get; private set; }
@@ -106,6 +112,7 @@ namespace Evolution.Replicator
             double weight = 0;
             int tails = 0;
             Upkeep = 0;
+            Eye = null;
             foreach (Cell cell in Cells)
             {
                 weight += Rules.Weight[(int)cell.Type];
@@ -113,6 +120,10 @@ namespace Evolution.Replicator
                 if (cell.Type == CellType.Tail)
                 {
                     tails++;
+                }
+                else if (cell.Type == CellType.Eye)
+                {
+                    Eye ??= cell;
                 }
             }
             if (Cells.Count > 0)
@@ -138,7 +149,7 @@ namespace Evolution.Replicator
         public void Move(int worldWidth, int worldHeight)
         {
             Age++;
-            if (Speed == 0 || GeneticCode.Movement == Movement.NONE)
+            if (Speed == 0 || (m_headingX == 0 && m_headingY == 0))
             {
                 return;
             }
@@ -162,6 +173,60 @@ namespace Evolution.Replicator
                     cell.X += m_headingX;
                     cell.Y += m_headingY;
                 }
+            }
+        }
+
+        public bool CanSeeAndMove
+        {
+            get
+            {
+                return Eye != null && Speed > 0;
+            }
+        }
+
+        /// <summary>
+        /// Turn towards something. It is this many squares away across and down, and turning away from it means the opposite of both.
+        /// </summary>
+        public void React(int across, int down, int worldWidth, int worldHeight)
+        {
+            m_isReacting = true;
+            m_stepsSinceTurn = 0;
+            if (across == 0 && down == 0)
+            {
+                return; //already there, so carry on
+            }
+            bool isAcrossFirst = Math.Abs(across) >= Math.Abs(down);
+            if (!TryHeading(isAcrossFirst ? across : 0, isAcrossFirst ? 0 : down, worldWidth, worldHeight) &&
+                !TryHeading(isAcrossFirst ? 0 : across, isAcrossFirst ? down : 0, worldWidth, worldHeight))
+            {
+                int side = Chance.Next(0, 2) == 0 ? -1 : 1; //up against the edge, so slip along it
+                TryHeading(isAcrossFirst ? 0 : side, isAcrossFirst ? side : 0, worldWidth, worldHeight);
+            }
+        }
+
+        /// <summary>
+        /// Returns false if this is no direction at all, or the edge of the world is in the way
+        /// </summary>
+        private bool TryHeading(int across, int down, int worldWidth, int worldHeight)
+        {
+            if (across == 0 && down == 0)
+            {
+                return false;
+            }
+            m_headingX = Math.Sign(across);
+            m_headingY = Math.Sign(down);
+            return !WouldLeaveWorld(worldWidth, worldHeight);
+        }
+
+        /// <summary>
+        /// There is nothing in sight to react to, so go back to moving as usual. For one that does not move by itself, that means to lie in wait.
+        /// </summary>
+        public void StopReacting()
+        {
+            if (m_isReacting)
+            {
+                m_isReacting = false;
+                SetHeading(GeneticCode.Movement);
             }
         }
 

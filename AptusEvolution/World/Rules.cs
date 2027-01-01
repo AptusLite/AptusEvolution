@@ -45,10 +45,13 @@ namespace Evolution.World
         public const double MAX_SPEED = 2;               //squares a step. Cells reach one square, so at this speed nothing is skipped
         public const int MAX_CELLS = 64;
 
-        //For each type of cell, in the order of CellType:    Leaf   Mouth  Tail   Spike  Shell   Plain
-        public static readonly double[] GrowCost =          { 6,     8,     8,     8,     8,      6 };
-        public static readonly double[] Upkeep =            { 0.006, 0.004, 0.008, 0.004, 0.0025, 0.001 };
-        public static readonly double[] Weight =            { 1,     1,     1,     1,     3,      1 };
+        public static int Sight = 12;                    //how far an eye sees, in squares across plus squares down. 0 makes every eye blind
+        public static int LookEvery = 10;                //steps
+
+        //For each type of cell, in the order of CellType:    Leaf   Mouth  Tail   Spike  Shell   Eye    Plain
+        public static readonly double[] GrowCost =          { 6,     8,     8,     8,     8,      6,     6 };
+        public static readonly double[] Upkeep =            { 0.006, 0.004, 0.008, 0.004, 0.0025, 0.008, 0.001 };
+        public static readonly double[] Weight =            { 1,     1,     1,     1,     3,      0.5,   1 };
 
         /// <summary>
         /// The light at a row, before any shade

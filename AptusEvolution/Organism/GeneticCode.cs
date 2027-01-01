@@ -23,23 +23,25 @@ using System.Text;
 namespace Evolution.Replicator
 {
     /// <summary>
-    /// The instructions for growing and moving an organism, such as  M>T&lt;&lt;S|RANDOM|120|10
+    /// The instructions for growing and moving an organism, such as  S>M>T&lt;^E|RANDOM|120|20|S-F+
     ///
     /// The first part grows the body. Each letter is a cell, and each arrow says which way to go before growing the next one:
-    ///     L leaf, M mouth, T tail, S spike, H shell        &lt; left, > right, ^ up, v down
+    ///     L leaf, M mouth, T tail, S spike, H shell, E eye     &lt; left, > right, ^ up, v down
     /// Several arrows in a row go back over cells already grown, so that a body can branch. A cell that would land on another,
     /// or not touch the body, is not grown, but stays in the code and may matter again after another mutation.
     ///
-    /// Then come the movement, the steps taken before a wanderer turns, and the chance of a mutation at each birth, in percent.
+    /// Then come the movement, the steps taken before a wanderer turns, and the chance of a mutation at each birth, in percent,
+    /// and last, the reactions to what it sees (see Reactions).
     ///
     /// A code never changes: mutating gives a new one. This lets a whole family share one, and the body that it grows.
     /// </summary>
     public class GeneticCode
     {
-        private const string LETTERS = "LMTSHc";    //in the order of CellType
-        private const int TYPES_IN_USE = 5;         //all but plain cells, which no longer evolve
+        private const string LETTERS = "LMTSHEc";   //in the order of CellType
+        private const int TYPES_IN_USE = 6;         //all but plain cells, which no longer evolve
         private const string ARROWS = "<>^v";
         private const char DELIMITER = '|';
+        private const int PARTS = 5;
 
         public const int MIN_MUTATION_PERCENT = 1;
         public const int MAX_MUTATION_PERCENT = 30;
@@ -76,6 +78,7 @@ namespace Evolution.Replicator
         public Movement Movement { get; }
         public int TurnSteps { get; }
         public int MutationPercent { get; }
+        public Reactions Reactions { get; }
 
         /// <summary>
         /// The cells that the code grows, placed around the first one, which is at 0,0
@@ -87,24 +90,33 @@ namespace Evolution.Replicator
         /// </summary>
         public double GrowCost { get; }
 
-        public GeneticCode(string body, Movement movement, int turnSteps, int mutationPercent)
+        public GeneticCode(string body, Movement movement, int turnSteps, int mutationPercent, Reactions reactions)
         {
             Body = body;
             Movement = movement;
             TurnSteps = turnSteps;
             MutationPercent = mutationPercent;
+            Reactions = reactions;
             Cells = Grow(ReadGenes(body));
             GrowCost = Cells.Sum(cell => Rules.GrowCost[(int)cell.Type]);
         }
 
         /// <summary>
-        /// A code for the Organism Viewer, where only the body matters
+        /// Read a code back from its text, for the Organism Viewer. Histories saved before organisms could see hold only the body.
         /// </summary>
-        public GeneticCode(string body) : this(body, Movement.NONE, 1, MIN_MUTATION_PERCENT) {}
+        public static GeneticCode Parse(string text)
+        {
+            string[] parts = text.Split(DELIMITER);
+            if (parts.Length == PARTS && Enum.TryParse(parts[1], out Movement movement) && int.TryParse(parts[2], out int turnSteps) && int.TryParse(parts[3], out int mutationPercent))
+            {
+                return new GeneticCode(parts[0], movement, turnSteps, mutationPercent, new Reactions(parts[4]));
+            }
+            return new GeneticCode(parts[0], Movement.NONE, 1, MIN_MUTATION_PERCENT, new Reactions(String.Empty));
+        }
 
         public override string ToString()
         {
-            return Body + DELIMITER + Movement + DELIMITER + TurnSteps + DELIMITER + MutationPercent;
+            return Body + DELIMITER + Movement + DELIMITER + TurnSteps + DELIMITER + MutationPercent + DELIMITER + Reactions;
         }
 
         private static List<Gene> ReadGenes(string body)
@@ -205,29 +217,33 @@ namespace Evolution.Replicator
             {
                 Mirror(genes);
             }
-            return new GeneticCode(WriteGenes(genes), Movement, TurnSteps, MutationPercent);
+            return new GeneticCode(WriteGenes(genes), Movement, TurnSteps, MutationPercent, Reactions);
         }
 
         private GeneticCode MutateBehaviour()
         {
+            if (Chance.Next(0, 2) == 0)
+            {
+                return new GeneticCode(Body, Movement, TurnSteps, MutationPercent, Reactions.Mutate());
+            }
             switch (Chance.Next(0, 3))
             {
                 case 0:
                     {
                         int count = Enum.GetValues(typeof(Movement)).Length;
                         Movement other = (Movement)(((int)Movement + Chance.Next(1, count)) % count);
-                        return new GeneticCode(Body, other, TurnSteps, MutationPercent);
+                        return new GeneticCode(Body, other, TurnSteps, MutationPercent, Reactions);
                     }
                 case 1:
                     {
                         int change = Math.Max(1, TurnSteps / 3);
                         int turnSteps = Math.Clamp(TurnSteps + Chance.Next(-change, change + 1), 1, MAX_TURN_STEPS);
-                        return new GeneticCode(Body, Movement, turnSteps, MutationPercent);
+                        return new GeneticCode(Body, Movement, turnSteps, MutationPercent, Reactions);
                     }
                 default:
                     {
                         int percent = Math.Clamp(MutationPercent + Chance.Next(-3, 4), MIN_MUTATION_PERCENT, MAX_MUTATION_PERCENT);
-                        return new GeneticCode(Body, Movement, TurnSteps, percent);
+                        return new GeneticCode(Body, Movement, TurnSteps, percent, Reactions);
                     }
             }
         }
