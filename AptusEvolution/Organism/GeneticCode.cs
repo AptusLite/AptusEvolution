@@ -1,395 +1,362 @@
-﻿//   AptusEvolution - An Evolution Simulation
-//   Copyright(C) 2020 - Brendan Price 
-//
-//   This program is free software: you can redistribute it and/or modify
-//   it under the terms of the GNU General Public License as published by
-//   the Free Software Foundation, either version 3 of the License, or
-//   (at your option) any later version.
-//
-//   This program is distributed in the hope that it will be useful,
-//   but WITHOUT ANY WARRANTY; without even the implied warranty of
-//   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-//   GNU General Public License for more details.
-//
-//   You should have received a copy of the GNU General Public License
-//   along with this program. If not, see<https://www.gnu.org/licenses/>.
+﻿ //   AptusEvolution - An Evolution Simulation
+ //   Copyright(C) 2020 - Brendan Price 
+ //
+ //   This program is free software: you can redistribute it and/or modify
+ //   it under the terms of the GNU General Public License as published by
+ //   the Free Software Foundation, either version 3 of the License, or
+ //   (at your option) any later version.
+ //
+ //   This program is distributed in the hope that it will be useful,
+ //   but WITHOUT ANY WARRANTY; without even the implied warranty of
+ //   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ //   GNU General Public License for more details.
+ //
+ //   You should have received a copy of the GNU General Public License
+ //   along with this program. If not, see<https://www.gnu.org/licenses/>.
 
-using Evolution.Replicator;
 using Evolution.World;
 using System;
-using System.Diagnostics;
+using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 
-namespace Evolution
+namespace Evolution.Replicator
 {
+    /// <summary>
+    /// The instructions for growing and moving an organism, such as  M>T&lt;&lt;S|RANDOM|120|10
+    ///
+    /// The first part grows the body. Each letter is a cell, and each arrow says which way to go before growing the next one:
+    ///     L leaf, M mouth, T tail, S spike, H shell        &lt; left, > right, ^ up, v down
+    /// Several arrows in a row go back over cells already grown, so that a body can branch. A cell that would land on another,
+    /// or not touch the body, is not grown, but stays in the code and may matter again after another mutation.
+    ///
+    /// Then come the movement, the steps taken before a wanderer turns, and the chance of a mutation at each birth, in percent.
+    ///
+    /// A code never changes: mutating gives a new one. This lets a whole family share one, and the body that it grows.
+    /// </summary>
     public class GeneticCode
     {
-        //Minimum speed that an organism can travel
-        public const short MIN_SPEED = 0;
+        private const string LETTERS = "LMTSHc";    //in the order of CellType
+        private const int TYPES_IN_USE = 5;         //all but plain cells, which no longer evolve
+        private const string ARROWS = "<>^v";
+        private const char DELIMITER = '|';
 
-        //Maxium speed that an organism can travel
-        public const short MAX_SPEED = 3;
+        public const int MIN_MUTATION_PERCENT = 1;
+        public const int MAX_MUTATION_PERCENT = 30;
+        public const int MAX_TURN_STEPS = 500;
 
-        //Contains the GeneticCode 
-        public string GeneticCodeStr { get; set; } = String.Empty;
-
-        private const string LEFT = "<";
-        private const string RIGHT = ">";
-        private const string UP = "^";
-        private const string DOWN = "v";
-        private const string CELL = "c";
-        private const string DELIMITER = "|";
-
-        public GeneticCode(Propulsion propulsion, int speed, int mutationChancePercent) 
+        public readonly struct GrownCell
         {
-            GeneticCodeStr = CELL + DELIMITER + Convert.ToString(speed) + DELIMITER + Convert.ToString(mutationChancePercent) + DELIMITER + Convert.ToString(propulsion.PropulsionPositionOnCell);
-        }
-        public GeneticCode(Organism parent)
-        {
-            GeneticCodeStr = parent.m_geneticCode.GeneticCodeStr;
-        }
+            public readonly CellType Type;
+            public readonly int X;
+            public readonly int Y;
 
-        private static int NextRandomNumber(int min, int max)
-        {
-            return Chance.Next(min, max);
-        }
-
-        public static string MutateGeneticCode(Organism parent)
-        {
-            //Start with parent's genetic code
-            string mutatedGeneticCode = parent.m_geneticCode.GeneticCodeStr.Substring(0, parent.m_geneticCode.GeneticCodeStr.IndexOf('|', 0));
-
-            bool shouldDouble = NextRandomNumber(0, 2) == 1; 
-
-            bool shouldReverse = NextRandomNumber(0, 2) == 1; 
-
-            bool shouldSnipAndReplace = NextRandomNumber(0, 2) == 1; 
-
-            bool switchMiddleAndReverseOneHalf = NextRandomNumber(0, 2) == 1;
-
-            bool shouldHalve = NextRandomNumber(0, 2) == 1; 
-
-            //Movement PosOnCell change
-            bool shouldMovementChange = NextRandomNumber(1, 3) == 2 ? true : false;
-            Propulsion.PositionOnCell posOnCell;
-            int stepsBeforeDirectionChange = -1; //-1 not applicable, unless has random mode.
-            if (shouldMovementChange)
+            public GrownCell(CellType type, int x, int y)
             {
-                posOnCell = Propulsion.GenerateRandomPropulsionPosOnCell();
-                if(posOnCell == Propulsion.PositionOnCell.RANDOM)
+                Type = type;
+                X = x;
+                Y = y;
+            }
+        }
+
+        //One cell of the code, and the arrows to follow before growing it
+        private readonly struct Gene
+        {
+            public readonly string Arrows;
+            public readonly char Letter;
+
+            public Gene(string arrows, char letter)
+            {
+                Arrows = arrows;
+                Letter = letter;
+            }
+        }
+
+        public string Body { get; }
+        public Movement Movement { get; }
+        public int TurnSteps { get; }
+        public int MutationPercent { get; }
+
+        /// <summary>
+        /// The cells that the code grows, placed around the first one, which is at 0,0
+        /// </summary>
+        public IReadOnlyList<GrownCell> Cells { get; }
+
+        /// <summary>
+        /// The energy it takes to grow the whole body
+        /// </summary>
+        public double GrowCost { get; }
+
+        public GeneticCode(string body, Movement movement, int turnSteps, int mutationPercent)
+        {
+            Body = body;
+            Movement = movement;
+            TurnSteps = turnSteps;
+            MutationPercent = mutationPercent;
+            Cells = Grow(ReadGenes(body));
+            GrowCost = Cells.Sum(cell => Rules.GrowCost[(int)cell.Type]);
+        }
+
+        /// <summary>
+        /// A code for the Organism Viewer, where only the body matters
+        /// </summary>
+        public GeneticCode(string body) : this(body, Movement.NONE, 1, MIN_MUTATION_PERCENT) {}
+
+        public override string ToString()
+        {
+            return Body + DELIMITER + Movement + DELIMITER + TurnSteps + DELIMITER + MutationPercent;
+        }
+
+        private static List<Gene> ReadGenes(string body)
+        {
+            List<Gene> genes = new List<Gene>();
+            StringBuilder arrows = new StringBuilder();
+            foreach (char character in body)
+            {
+                if (ARROWS.Contains(character))
                 {
-                    stepsBeforeDirectionChange = NextRandomNumber(1, 500); 
+                    arrows.Append(character);
                 }
+                else if (LETTERS.Contains(character))
+                {
+                    genes.Add(new Gene(arrows.ToString(), character));
+                    arrows.Clear();
+                }
+            }
+            return genes;
+        }
+
+        private static string WriteGenes(List<Gene> genes)
+        {
+            StringBuilder body = new StringBuilder();
+            foreach (Gene gene in genes)
+            {
+                body.Append(gene.Arrows).Append(gene.Letter);
+            }
+            return body.ToString();
+        }
+
+        private static List<GrownCell> Grow(List<Gene> genes)
+        {
+            List<GrownCell> cells = new List<GrownCell>();
+            HashSet<(int, int)> taken = new HashSet<(int, int)>();
+            int x = 0, y = 0;
+            foreach (Gene gene in genes)
+            {
+                foreach (char arrow in gene.Arrows)
+                {
+                    x += arrow == '>' ? 1 : arrow == '<' ? -1 : 0;
+                    y += arrow == 'v' ? 1 : arrow == '^' ? -1 : 0;
+                }
+                bool touchesBody = cells.Count == 0 || taken.Contains((x - 1, y)) || taken.Contains((x + 1, y)) || taken.Contains((x, y - 1)) || taken.Contains((x, y + 1));
+                if (touchesBody && !taken.Contains((x, y)))
+                {
+                    if (cells.Count == 0)
+                    {
+                        x = y = 0;
+                    }
+                    taken.Add((x, y));
+                    cells.Add(new GrownCell((CellType)LETTERS.IndexOf(gene.Letter), x, y));
+                }
+            }
+            return cells;
+        }
+
+        /// <summary>
+        /// The code for a child: usually this same code, but sometimes with a single mutation
+        /// </summary>
+        public GeneticCode ForChild()
+        {
+            return Chance.Next(0, 100) < MutationPercent ? Mutate() : this;
+        }
+
+        /// <summary>
+        /// Make one change. Nearly all are small, so that the child of a good design is usually a good design too.
+        /// </summary>
+        public GeneticCode Mutate()
+        {
+            List<Gene> genes = ReadGenes(Body);
+            int roll = Chance.Next(0, 100);
+            if (roll < 30)
+            {
+                SwapCell(genes);
+            }
+            else if (roll < 50)
+            {
+                return MutateBehaviour();
+            }
+            else if (roll < 65)
+            {
+                ChangeArrow(genes);
+            }
+            else if (roll < 80)
+            {
+                AddCell(genes);
+            }
+            else if (roll < 95)
+            {
+                RemoveCell(genes);
+            }
+            else if (roll < 99)
+            {
+                DuplicateSection(genes);
             }
             else
             {
-                posOnCell = parent.Cells.First<Cell>().Propulsion.PropulsionPositionOnCell;
+                Mirror(genes);
             }
-
-            if (shouldDouble)
-            {
-                mutatedGeneticCode = DoubleGeneticCode(mutatedGeneticCode);
-            }
-
-            if (shouldSnipAndReplace)
-            {
-                mutatedGeneticCode = SnipAndReplaceGeneticCode(mutatedGeneticCode);
-            }
-
-            if (switchMiddleAndReverseOneHalf)
-            {
-                bool coinFlip1 = NextRandomNumber(0, 2) == 1;
-                bool coinFlip2 = NextRandomNumber(0, 2) == 1;
-                mutatedGeneticCode = ReverseGeneticCode(mutatedGeneticCode, coinFlip1, coinFlip2, 1, 1);
-            }
-
-            if (!shouldDouble && shouldHalve)
-            {
-                mutatedGeneticCode = HalveGeneticCode(mutatedGeneticCode);
-            }
-
-            if (!switchMiddleAndReverseOneHalf && shouldReverse)
-            {
-                bool upAndDown = NextRandomNumber(0, 2) == 1; //20% up and down replacement
-                bool leftAndRight = NextRandomNumber(0, 2) == 1; //20% left and right replacement
-                mutatedGeneticCode = ReverseGeneticCode(mutatedGeneticCode, true, true);
-            }
-
-            mutatedGeneticCode = CleanGeneticCode(mutatedGeneticCode);
-
-            //speed part possibly changed here
-            mutatedGeneticCode += DELIMITER + Convert.ToString(NextRandomNumber(MIN_SPEED, MAX_SPEED));
-
-            //Mutation chance probably changed here (keep mutation chance percent between 1% and 3%)
-            mutatedGeneticCode += DELIMITER + Convert.ToString(NextRandomNumber(1, 3));
-
-            //Fourth part is the posOnCell (e.g. direction)
-            mutatedGeneticCode += DELIMITER + posOnCell;
-
-            //5th part represents when direction should change (only applicable for random mode).
-            mutatedGeneticCode += DELIMITER + stepsBeforeDirectionChange;
-
-            return mutatedGeneticCode;
+            return new GeneticCode(WriteGenes(genes), Movement, TurnSteps, MutationPercent);
         }
 
-        /// <summary>
-        /// Double the genetic code,witha random Cell direction between the doubled genetic code
-        /// </summary>
-        /// <param name="geneticCode"></param>
-        /// <returns></returns>
-        private static string DoubleGeneticCode(string geneticCode)
+        private GeneticCode MutateBehaviour()
         {
-            String mutatedCode = geneticCode + RandomCellDirection() + geneticCode;
-            bool shouldReverseCoinFlip = NextRandomNumber(0, 2) == 1;
-            if (shouldReverseCoinFlip)
-            {
-                bool upAndDown = NextRandomNumber(0, 2) == 1; 
-                bool leftAndRight = NextRandomNumber(0, 2) == 1; 
-                mutatedCode = ReverseGeneticCode(mutatedCode, upAndDown, leftAndRight, -1, -1);
-            }
-
-            if (mutatedCode.Length == 2)
-            {
-                return mutatedCode[0] + RandomCellDirection() + mutatedCode[1];
-            }
-            return mutatedCode;
-        }
-
-        private static string HalveGeneticCode(string geneticCode)
-        {
-            int length = geneticCode.Length;
-            if (length == 1)
-                return geneticCode;
-            bool keepFirstHalf = NextRandomNumber(0, 2) == 1;
-            int midWay = length / 2;
-            if (geneticCode[midWay].Equals(Convert.ToChar(LEFT)) || geneticCode[midWay].Equals(Convert.ToChar(RIGHT)) || geneticCode[midWay].Equals(Convert.ToChar(DOWN)) || geneticCode[midWay].Equals(Convert.ToChar(UP)))
-            {
-                midWay++;
-            }
-            if (keepFirstHalf)
-            {
-                return geneticCode.Substring(0, midWay - 1);
-            }
-            else //keep second half
-            {
-                return geneticCode.Substring(midWay, length - midWay);
-            }
-        }
-
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="geneticCode"></param>
-        /// <returns></returns>
-        private static string CleanGeneticCode(string geneticCode)
-        {
-            if (geneticCode.Length <= 3) //e.g. cvc nothing to do here, as there is no chance of opposite < > v ^ occuring as there is only one of them
-                return geneticCode;
-
-            StringBuilder cleanedGeneticCodeStrBuilder =  new StringBuilder(CELL);
-            char lastCellBuildDirection = 'n'; //disregard this value, just denotes it's not applicable at this stage n/a
-            for (int i = 1; i < geneticCode.Length; i += 2)
-            {
-                if (!IsCurrentCellBuildDirectionBuildingOverLastCellBuildDirection(geneticCode[i], lastCellBuildDirection))
-                {
-                    lastCellBuildDirection = geneticCode[i];
-                    cleanedGeneticCodeStrBuilder.Append(geneticCode[i] + CELL);
-                }
-            }
-            return  cleanedGeneticCodeStrBuilder.ToString();
-        }
-
-        private static string SnipAndReplaceGeneticCode(string geneticCode)
-        {
-            int length = geneticCode.Length;
-            if (length <= 3)
-                return geneticCode;
-
-            int halfway = length / 2;
-            string firstHalf = geneticCode.Substring(0, halfway);
-            string secondHalf = geneticCode[halfway..^0];
-            if (firstHalf[^1].Equals(Convert.ToChar(LEFT)) || firstHalf[^1].Equals(Convert.ToChar(RIGHT)) || firstHalf[^1].Equals(Convert.ToChar(DOWN)) || firstHalf[^1].Equals(Convert.ToChar(UP)))
-            {
-                firstHalf = firstHalf[0..^1]; //itself minus last characer to clean up this string, so it finished on a Cell
-            }
-            if (secondHalf[0].Equals(Convert.ToChar(LEFT)) || secondHalf[0].Equals(Convert.ToChar(RIGHT)) || secondHalf[0].Equals(Convert.ToChar(DOWN)) || secondHalf[0].Equals(Convert.ToChar(UP)))
-            {
-                secondHalf = secondHalf[1..^0]; //itself minus last characer to clean up this string, so it finished on a Cell
-            }
-            if (NextRandomNumber(0, 2) == 1) //only the first part is going to change.
-            {
-                string newFirstHalf = String.Empty;
-                foreach (char c in firstHalf)
-                {
-                    string s = Convert.ToString(c);
-                    if (s.Equals(LEFT) || s.Equals(RIGHT) || s.Equals(DOWN) || s.Equals(UP))
-                    {
-                        newFirstHalf += RandomCellDirection();
-                    } 
-                    else
-                    {
-                        newFirstHalf += CELL;
-                    }
-                }
-                firstHalf = newFirstHalf;
-            } 
-            else //only the second part
-            {
-                string newSecondHalf = String.Empty;
-                foreach (char c in secondHalf)
-                {
-                    string s = Convert.ToString(c);
-                    if (s.Equals(LEFT) || s.Equals(RIGHT) || s.Equals(DOWN) || s.Equals(UP))
-                    {
-                        newSecondHalf += RandomCellDirection();
-                    }
-                    else
-                    {
-                        newSecondHalf += CELL;
-                    }
-                }
-                secondHalf = newSecondHalf;
-            }
-            return firstHalf + RandomCellDirection() + secondHalf;
-        }
-
-        
-        public static bool IsCurrentCellBuildDirectionBuildingOverLastCellBuildDirection(char cellCurrentBuildDirection, char cellPrevBuildDirection)
-        {
-            bool isOpposite = false;
-            string cellCurrentBuildDirectionStr = Convert.ToString(cellCurrentBuildDirection);
-            string cellPrevBuildDirectionStr = Convert.ToString(cellPrevBuildDirection);
-            if (cellCurrentBuildDirectionStr == LEFT && cellPrevBuildDirectionStr == RIGHT)
-            {
-                isOpposite = true;
-            }
-            else if (cellCurrentBuildDirectionStr == RIGHT && cellPrevBuildDirectionStr == LEFT)
-            {
-                isOpposite = true;
-            }
-            else if (cellCurrentBuildDirectionStr == UP && cellPrevBuildDirectionStr == DOWN)
-            {
-                isOpposite = true;
-            }
-            else if (cellCurrentBuildDirectionStr == DOWN && cellPrevBuildDirectionStr == UP)
-            {
-                isOpposite = true;
-            }
-            return isOpposite;
-        }
-
-        /// <summary>
-        /// Reverse the use of the < ^ > v, thus produces different forms.
-        /// </summary>
-        /// <param name="geneticCode"></param>
-        /// <returns></returns>
-        private static string ReverseGeneticCode(string geneticCode, bool upAndDown, bool leftAndRight, int start = -1, int finish = -1) //up and down, left and right, excetra.
-        {
-            if (geneticCode.Length == 1 || geneticCode.Length == 3)
-                return geneticCode;
-
-            if (!upAndDown && !leftAndRight) //if left and right AND up and down were false, set them both to true
-                upAndDown = leftAndRight = true;
-
-            string endPartOfGeneticCode;
-            string firstPartOfGeneticCode;
-            if (!(start == -1 && finish == -1))
-            {
-                bool reverseFirstHalf = NextRandomNumber(0, 2) == 1;
-                int midWay = geneticCode.Length / 2;
-                if (geneticCode[midWay].Equals(Convert.ToChar(LEFT)) || geneticCode[midWay].Equals(Convert.ToChar(RIGHT)) || geneticCode[midWay].Equals(Convert.ToChar(DOWN)) || geneticCode[midWay].Equals(Convert.ToChar(UP)))
-                {
-                    midWay++;
-                }
-                endPartOfGeneticCode = geneticCode.Substring(midWay, geneticCode.Length - midWay);
-                firstPartOfGeneticCode = geneticCode.Substring(0, midWay - 1);
-                if (reverseFirstHalf)
-                {
-                    return ReversePartOfGeneticCode(firstPartOfGeneticCode, upAndDown, leftAndRight) + RandomCellDirection() + endPartOfGeneticCode;
-                }
-                else
-                {
-                    return firstPartOfGeneticCode + RandomCellDirection() + ReversePartOfGeneticCode(endPartOfGeneticCode, upAndDown, leftAndRight);
-                }
-            }
-            return ReversePartOfGeneticCode(geneticCode, upAndDown, leftAndRight);
-        }
-
-        private static string ReversePartOfGeneticCode(string geneticCodePart, bool upAndDown, bool leftAndRight)
-        {
-            StringBuilder reverseCode = new StringBuilder();
-            foreach (char character in geneticCodePart)
-            {
-                switch (Convert.ToString(character))
-                {
-                    case DOWN:
-                        {
-                            if (upAndDown)
-                                reverseCode.Append(UP);
-                            else
-                                reverseCode.Append(DOWN);
-                            break;
-                        }
-                    case UP:
-                        {
-                            if (upAndDown)
-                                reverseCode.Append(DOWN);
-                            else
-                                reverseCode.Append(UP);
-                            break;
-                        }
-                    case RIGHT:
-                        {
-                            if (leftAndRight)
-                                reverseCode.Append(LEFT);
-                            else
-                                reverseCode.Append(RIGHT);
-                            break;
-                        }
-                    case LEFT:
-                        {
-                            if (leftAndRight)
-                                reverseCode.Append(RIGHT);
-                            else
-                                reverseCode.Append(LEFT);
-                            break;
-                        }
-                    default:
-                        {
-                            reverseCode.Append(character);
-                            break;
-                        }
-                }
-            }
-            return reverseCode.ToString();
-        }
-
-        private static string RandomCellDirection()
-        {
-            switch (NextRandomNumber(0, 4))
+            switch (Chance.Next(0, 3))
             {
                 case 0:
                     {
-                        return LEFT;
+                        int count = Enum.GetValues(typeof(Movement)).Length;
+                        Movement other = (Movement)(((int)Movement + Chance.Next(1, count)) % count);
+                        return new GeneticCode(Body, other, TurnSteps, MutationPercent);
                     }
                 case 1:
                     {
-                        return DOWN;
+                        int change = Math.Max(1, TurnSteps / 3);
+                        int turnSteps = Math.Clamp(TurnSteps + Chance.Next(-change, change + 1), 1, MAX_TURN_STEPS);
+                        return new GeneticCode(Body, Movement, turnSteps, MutationPercent);
                     }
-                case 2:
+                default:
                     {
-                        return RIGHT;
+                        int percent = Math.Clamp(MutationPercent + Chance.Next(-3, 4), MIN_MUTATION_PERCENT, MAX_MUTATION_PERCENT);
+                        return new GeneticCode(Body, Movement, TurnSteps, percent);
                     }
-                case 3:
+            }
+        }
+
+        private static char RandomArrow()
+        {
+            return ARROWS[Chance.Next(0, ARROWS.Length)];
+        }
+
+        private static char RandomLetter()
+        {
+            return LETTERS[Chance.Next(0, TYPES_IN_USE)];
+        }
+
+        private static void SwapCell(List<Gene> genes)
+        {
+            int index = Chance.Next(0, genes.Count);
+            char letter = genes[index].Letter;
+            while (letter == genes[index].Letter)
+            {
+                letter = RandomLetter();
+            }
+            genes[index] = new Gene(genes[index].Arrows, letter);
+        }
+
+        /// <summary>
+        /// Turn, add or take away one arrow
+        /// </summary>
+        private static void ChangeArrow(List<Gene> genes)
+        {
+            if (genes.Count == 1)
+            {
+                AddCell(genes); //there are no arrows yet
+                return;
+            }
+            int index = Chance.Next(1, genes.Count);
+            string arrows = genes[index].Arrows;
+            int position = Chance.Next(0, arrows.Length);
+            switch (Chance.Next(0, 3))
+            {
+                case 0:
                     {
-                        return UP;
+                        arrows = arrows.Insert(position, RandomArrow().ToString());
+                        break;
                     }
-                default: // this should never be used
+                case 1 when arrows.Length > 1:
                     {
-                        return DOWN;
+                        arrows = arrows.Remove(position, 1);
+                        break;
                     }
+                default:
+                    {
+                        arrows = arrows.Remove(position, 1).Insert(position, RandomArrow().ToString());
+                        break;
+                    }
+            }
+            genes[index] = new Gene(arrows, genes[index].Letter);
+        }
+
+        private static void AddCell(List<Gene> genes)
+        {
+            if (genes.Count >= Rules.MAX_CELLS)
+            {
+                return;
+            }
+            int index = Chance.Next(0, genes.Count + 1);
+            if (index == 0) //a new first cell, so the old one needs an arrow
+            {
+                genes[0] = new Gene(RandomArrow().ToString(), genes[0].Letter);
+                genes.Insert(0, new Gene(String.Empty, RandomLetter()));
+            }
+            else
+            {
+                genes.Insert(index, new Gene(RandomArrow().ToString(), RandomLetter()));
+            }
+        }
+
+        private static void RemoveCell(List<Gene> genes)
+        {
+            if (genes.Count == 1)
+            {
+                SwapCell(genes); //something has to be left
+                return;
+            }
+            int index = Chance.Next(0, genes.Count);
+            genes.RemoveAt(index);
+            if (index == 0)
+            {
+                genes[0] = new Gene(String.Empty, genes[0].Letter);
+            }
+        }
+
+        /// <summary>
+        /// Copy part of the code and put it straight after the original. The spare copy is then free to become something new.
+        /// </summary>
+        private static void DuplicateSection(List<Gene> genes)
+        {
+            int start = Chance.Next(0, genes.Count);
+            int length = Chance.Next(1, genes.Count - start + 1);
+            if (genes.Count + length > Rules.MAX_CELLS)
+            {
+                return;
+            }
+            List<Gene> copy = genes.GetRange(start, length);
+            if (copy[0].Arrows.Length == 0)
+            {
+                copy[0] = new Gene(RandomArrow().ToString(), copy[0].Letter);
+            }
+            genes.InsertRange(start + length, copy);
+        }
+
+        private static void Mirror(List<Gene> genes)
+        {
+            bool leftAndRight = Chance.Next(0, 2) == 0;
+            for (int i = 0; i < genes.Count; i++)
+            {
+                string arrows = new string(genes[i].Arrows.Select(arrow => MirrorArrow(arrow, leftAndRight)).ToArray());
+                genes[i] = new Gene(arrows, genes[i].Letter);
+            }
+        }
+
+        private static char MirrorArrow(char arrow, bool leftAndRight)
+        {
+            switch (arrow)
+            {
+                case '<': return leftAndRight ? '>' : arrow;
+                case '>': return leftAndRight ? '<' : arrow;
+                case '^': return leftAndRight ? arrow : 'v';
+                default: return leftAndRight ? arrow : '^';
             }
         }
     }

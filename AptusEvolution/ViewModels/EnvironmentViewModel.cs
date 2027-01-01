@@ -15,11 +15,8 @@
 //   along with this program. If not, see<https://www.gnu.org/licenses/>.
 
 using Evolution.Replicator;
-using Evolution.ViewModels;
 using System;
-using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using System.Linq;
 using System.Threading.Tasks;
 using System.ComponentModel;
 using System.Threading;
@@ -27,7 +24,6 @@ using Evolution.World;
 using System.Configuration;
 using System.Windows.Input;
 using Evolution.Commands;
-using System.Collections.Concurrent;
 using ClockTimer = System.Timers;
 using System.Diagnostics;
 using Evolution.Sound;
@@ -44,16 +40,15 @@ namespace Evolution
 
         private World.Environment SimulationEnvironment { get; set; }
         private ClockTimer.Timer m_stopWatch;
-        private ConcurrentDictionary<Guid, ItemView> m_itemViewMap = new ConcurrentDictionary<Guid, ItemView>();
-        private IList<Guid> m_toBeRemovedOrganismsAndFoodContainer = new List<Guid>();
+        private int[] m_pixels = new int[0];
 
         public static  int RunningFPSCounter { get; set; } //This is current running caculated frames per second, esentially equivalent to steps per second
         public static EvolutionCanvas SetCanvas { get; set; } = null;
-        public static Action SetUpdateUIThread { get; set; } = null;
         public static Action ClearCanvasUIThread { get; set; } = null;
-        public static Action<double, double, ItemView.TYPE, Guid, ItemView.STATE> SetAddToCanvasThread { get; set; } = null;
+        public static Action<int[], int, int> ShowPictureUIThread { get; set; } = null;
         public static Action<double, double> SetPetriDishSize { get; set; } = null;
 
+        private const int FAST_FORWARD_UPDATE_MILLISECONDS = 100;
         private readonly object m_lockStateObject = new object();
 
 
@@ -301,13 +296,14 @@ namespace Evolution
             organismViewer.Show();
         }
 
-        public async void Run()
+        public void Run()
         { 
             try
             {
                 SimulationEnvironment = new World.Environment();
                 SimulationEnvironment.PopulateDefaultNumbersOfOrganismsAndFoodAtStart();
                 DateTime dt;
+                DateTime nextUpdate = DateTime.MinValue;
                 SetupStopWatchForFPSCount();
 
                 State = STATE.RUNNING;
@@ -330,24 +326,25 @@ namespace Evolution
 
                     SimulationEnvironment.Step();   //All Organisms perform their next step.
 
-                    CollectRemovedItems();          //Needed in fast forward too, otherwise the lists of removed items would keep growing
+                    bool hasExtinctionOccured = SimulationEnvironment.OrganismCount == 0;
 
-                    if (ShowDisplay)
+                    //In fast forward, only tell the window about it now and then, as that takes longer than the step itself
+                    if (ShowDisplay || hasExtinctionOccured || dt >= nextUpdate)
                     {
-                        OrganismsItemViewCreate();      //Create Organism View Data Helper
-                        FoodsItemViewCreate();          //Create Food View Data Helper
-                        await Task.Run(() => SendMessagesToUpdateDisplay()); //Invoke Action methods to update display with organisms and view items if we are showing the display
+                        nextUpdate = dt.AddMilliseconds(FAST_FORWARD_UPDATE_MILLISECONDS);
+                        if (ShowDisplay)
+                        {
+                            ShowPicture();
+                        }
+
+                        //Set properties to be updated with value from SimulationEnvironment
+                        OrganismCount = SimulationEnvironment.OrganismCount;
+                        FoodCount = SimulationEnvironment.FoodCount;
+                        LargestOrganismSize = SimulationEnvironment.LargestOrganismSize;
+                        HighestGenerationCount = SimulationEnvironment.HighestGenerationCount;
                     }
 
-                    SetUpdateUIThread.Invoke();     //Impacts Food and Organism views only
-
-                    //Set properties to be updated with value from SimulationEnvironment
-                    OrganismCount = SimulationEnvironment.OrganismCount;
-                    FoodCount = SimulationEnvironment.FoodCount;
-                    LargestOrganismSize = SimulationEnvironment.LargestOrganismSize;
-                    HighestGenerationCount = SimulationEnvironment.HighestGenerationCount;
-
-                    if (HasExtinctionOccured()) //If extinction has occured, set to Extinct
+                    if (hasExtinctionOccured) //If extinction has occured, set to Extinct
                     {
                         SetExtinct();
                     }
@@ -387,11 +384,8 @@ namespace Evolution
         /// </summary>
         private void ResetOrExtinctionHasOccured()
         {
-            SimulationEnvironment.ClearEverything();
-            m_itemViewMap.Clear();
             ClearCanvasUIThread.Invoke();
             m_stopWatch.Stop();
-            SimulationEnvironment.HighestGenerationCount = 0;
             FramesPerSecond = "0";
         }
 
@@ -434,109 +428,29 @@ namespace Evolution
             }
         }
 
-        private bool HasExtinctionOccured()
-        {
-            return OrganismCount == 0;
-        }
-
-        private void SendMessagesToUpdateDisplay()
-        {
-            Parallel.ForEach(m_toBeRemovedOrganismsAndFoodContainer, guid =>
-            {
-                m_itemViewMap.TryRemove(guid, out ItemView iv);
-                if(iv != null)
-                {
-                    SetAddToCanvasThread.Invoke(-1, -1, ItemView.TYPE.CELL, guid, ItemView.STATE.FINISHED);
-                }
-            });
-            m_toBeRemovedOrganismsAndFoodContainer.Clear();
-            Parallel.ForEach(m_itemViewMap.Values.ToList(), iv =>
-            {
-                SetAddToCanvasThread.Invoke(iv.X, iv.Y, iv.Type, iv.Identifier, iv.State);
-            });
-        }
-
         /// <summary>
-        /// Empty the environment's lists of removed cells and food, noting those that are on the display and so need to be taken off it.
+        /// Paint the whole world, one pixel for each square
         /// </summary>
-        private void CollectRemovedItems()
+        private void ShowPicture()
         {
-            void collect(IList<Guid> removed)
+            int width = SimulationEnvironment.Width, height = SimulationEnvironment.Height;
+            if (m_pixels.Length != width * height)
             {
-                foreach (Guid guid in removed)
+                m_pixels = new int[width * height];
+            }
+            Array.Clear(m_pixels, 0, m_pixels.Length);
+            foreach (Food food in SimulationEnvironment.Foods)
+            {
+                m_pixels[food.Y * width + food.X] = Colours.FOOD;
+            }
+            foreach (Organism organism in SimulationEnvironment.Organisms)
+            {
+                foreach (Cell cell in organism.Cells)
                 {
-                    if (m_itemViewMap.ContainsKey(guid))
-                    {
-                        m_toBeRemovedOrganismsAndFoodContainer.Add(guid);
-                    }
-                }
-                removed.Clear();
-            }
-
-            lock (World.Environment.OrganismLock)
-            {
-                collect(SimulationEnvironment.OrganismRemoved);
-            }
-            lock (World.Environment.FoodLock2)
-            {
-                collect(SimulationEnvironment.FoodRemoved);
-            }
-        }
-
-        private void FoodsItemViewCreate()
-        {
-            lock (World.Environment.FoodLock2)
-            {
-                foreach (Food food in SimulationEnvironment.Foods)
-                {
-                    if (m_itemViewMap.TryGetValue(food.Identifier, out ItemView ov))
-                    {
-                        ov.State = ItemView.STATE.EXISTS;
-                        ov.X = food.Position.X;
-                        ov.Y = food.Position.Y;
-                    }
-                    else
-                    {
-                        ov = new ItemView
-                        {
-                            State = ItemView.STATE.CREATED,
-                            Identifier = food.Identifier,
-                            X = food.Position.X,
-                            Y = food.Position.Y,
-                            Type = ItemView.TYPE.FOOD
-                        };
-                        m_itemViewMap.TryAdd(food.Identifier, ov);
-                    }
+                    m_pixels[cell.Y * width + cell.X] = Colours.Of(cell.Type);
                 }
             }
-        }
-
-        private void OrganismsItemViewCreate()
-        {
-            lock (World.Environment.OrganismLock)
-            {
-                foreach (Cell cell in SimulationEnvironment.Cells)
-                {
-                    if (m_itemViewMap.TryGetValue(cell.Identifier, out ItemView ov))
-                    {
-                        ov.State = ItemView.STATE.EXISTS;
-                        ov.X = cell.Position.X;
-                        ov.Y = cell.Position.Y;
-                    }
-                    else
-                    {
-                        ov = new ItemView
-                        {
-                            State = ItemView.STATE.CREATED,
-                            Identifier = cell.Identifier,
-                            X = cell.Position.X,
-                            Y = cell.Position.Y,
-                            Type = ItemView.TYPE.CELL
-                        };
-                        m_itemViewMap.TryAdd(cell.Identifier, ov);
-                    }
-                }
-            }
+            ShowPictureUIThread.Invoke(m_pixels, width, height);
         }
 
         private void CalculateFPSTimedEvent(Object source, System.Timers.ElapsedEventArgs e)
@@ -583,11 +497,7 @@ namespace Evolution
             {
                 if (m_foodRate != value)
                 {
-                    lock(World.Environment.FoodLock2)
-                    {
-                        m_foodRate = World.Environment.FoodRate = value;
-                    }
-                    
+                    m_foodRate = World.Environment.FoodRate = value;
                 }
             }
         }

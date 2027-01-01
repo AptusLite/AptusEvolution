@@ -61,7 +61,7 @@
             </Border>
             <Border BorderThickness="2" BorderBrush="Black" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="6" Margin="5,0,5,0">
                 <ScrollViewer >
-                    <TextBlock TextWrapping="Wrap" Text="{Binding GeneticCode}" />
+                    <TextBlock TextWrapping="Wrap" Text="{Binding GeneticCodeText}" />
                 </ScrollViewer>
             </Border>
         </Grid>

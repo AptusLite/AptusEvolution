@@ -15,7 +15,6 @@
 //   along with this program. If not, see<https://www.gnu.org/licenses/>.
 
 using Evolution.Replicator;
-using Evolution.ViewModels;
 using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
@@ -34,6 +33,7 @@ namespace Evolution
         private const string FILE_TYPE_EXTENSION = "evohistory";
         private const string DELIMITER = "$";
         private const float SCALE_VALUE = 1.1f;
+        private const int START_SCALE = 16;
         private ScaleTransform canvasScaleTransform;
 
         public OrganismViewer()
@@ -41,15 +41,15 @@ namespace Evolution
             InitializeComponent();
             OrganismViewerViewModel.SetUpdateUIThread = new Action(UpdateCanvas);
             OrganismViewerViewModel.ClearCanvasUIThread = new Action(ClearCanvasUIThread);
-            OrganismViewerViewModel.SetAddToCanvasThread = new Action<double, double, ItemView.TYPE, ItemView.STATE>(this.AddCellItemView);
+            OrganismViewerViewModel.SetAddToCanvasThread = new Action<double, double, CellType>(this.AddCellItemView);
             if(World.Environment.LastOrganismToDie == null)
             {
                 this.save.IsEnabled = false;
             }
             canvasScaleTransform = new ScaleTransform();
             this.canvas.RenderTransform = canvasScaleTransform;
-            canvasScaleTransform.ScaleX *= 2;
-            canvasScaleTransform.ScaleY *= 2;
+            canvasScaleTransform.ScaleX *= START_SCALE;
+            canvasScaleTransform.ScaleY *= START_SCALE;
             this.canvas.Width = (this.canvas.ActualWidth / 2);
             this.canvas.Height = (this.canvas.ActualHeight / 2);
             this.MouseWheel += (sender, e) =>
@@ -85,25 +85,18 @@ namespace Evolution
         {
             void ClearCanvasRects()
             {
-                canvas.rects.Clear();
-                UpdateUiThread();
+                canvas.Clear();
             }
             this.Dispatcher.Invoke(ClearCanvasRects);
         }
 
-        public void UpdateAddCanvas(double left, double top, ItemView.TYPE type, ItemView.STATE state)
+        private void AddCellItemView(double left, double top, CellType type)
         {
-            double canvasWidth = canvas.ActualWidth;
-            double canvasHeight = canvas.ActualHeight;
-            double diffWidth = (canvasWidth  / 2)  + left;
-            double diffHeight = (canvasHeight / 2) + top;
-            SolidColorBrush myBrush = new SolidColorBrush(Colors.Cyan);
-            canvas.rects.Add(Guid.NewGuid(), new EvolutionCanvas.MyRect() { Brush = myBrush, Rect = new Rect(left + diffWidth, top + diffHeight, 1.0f, 1.0f) });
-        }
-
-        private void AddCellItemView(double left, double top, ItemView.TYPE type, ItemView.STATE state)
-        {
-            this.Dispatcher.Invoke(new Action<double, double, ItemView.TYPE, ItemView.STATE>(UpdateAddCanvas), left, top, type, state);
+            this.Dispatcher.Invoke(() => canvas.rects.Add(new EvolutionCanvas.MyRect()
+            {
+                Brush = Colours.BrushOf(type),
+                Rect = new Rect(canvas.ActualWidth / 2 + left, canvas.ActualHeight / 2 + top, 1.0f, 1.0f)
+            }));
         }
 
         private void Exit_Click(object sender, RoutedEventArgs e)
@@ -132,7 +125,7 @@ namespace Evolution
                         string geneticCode = organismSectionDetails[0];
                         int generationCount = Convert.ToInt32(organismSectionDetails[1]);
                         int mutationCount = Convert.ToInt32(organismSectionDetails[2]);
-                        organisms.Add(new Organism(geneticCode + "|", generationCount, mutationCount));
+                        organisms.Add(new Organism(new GeneticCode(geneticCode), generationCount, mutationCount));
                         line = sr.ReadLine();
                     }
                 }
@@ -160,8 +153,7 @@ namespace Evolution
                     {
                         int generationCount = organism.GenerationCount;
                         int mutationCount = organism.MutationCount;
-                        string geneticCode = organism.m_geneticCode.GeneticCodeStr;
-                        geneticCode = geneticCode.Substring(0, geneticCode.IndexOf('|', 0));
+                        string geneticCode = organism.GeneticCode.Body;
                         sw.WriteLine(geneticCode + DELIMITER + generationCount + DELIMITER + mutationCount);
                     }
                     sw.Flush();

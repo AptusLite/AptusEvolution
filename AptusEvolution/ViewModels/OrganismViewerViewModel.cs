@@ -23,7 +23,6 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using Evolution.Commands;
 using Evolution.Replicator;
-using Evolution.ViewModels;
 
 namespace Evolution
 {
@@ -36,11 +35,10 @@ namespace Evolution
         public int Index { get; set; }
         public Organism OriginalAncestor { get; set; }
         public static IList<Organism> Organisms { get; set; }
-        private IList<string> OrganismsGeneticCodes { get; set; }
 
         public static Action SetUpdateUIThread { get; set; } = null;
         public static Action ClearCanvasUIThread { get; set; } = null;
-        public static Action<double, double, ItemView.TYPE, ItemView.STATE> SetAddToCanvasThread { get; set; } = null;
+        public static Action<double, double, CellType> SetAddToCanvasThread { get; set; } = null;
 
         private static STATE s_state = STATE.STOP;
 
@@ -53,7 +51,6 @@ namespace Evolution
         public void PopulateWithData()
         {
             Organisms = new List<Organism>();
-            OrganismsGeneticCodes = new List<string>();
 
             //Find the last surviving organism
             Organism longestLastingOrganism = World.Environment.LastOrganismToDie;
@@ -61,7 +58,6 @@ namespace Evolution
             while (longestLastingOrganism?.Parent != null) //Find the longest surviving organism's ancestors
             {
                 Organisms.Add(longestLastingOrganism.Parent);
-                OrganismsGeneticCodes.Add(longestLastingOrganism.m_geneticCode.GeneticCodeStr);
                 longestLastingOrganism = longestLastingOrganism.Parent;
             }            
             Index = Organisms.Count - 1; //The first organism was added last in the collection
@@ -217,7 +213,7 @@ namespace Evolution
         }
 
         private string m_GeneticCode;
-        public string GeneticCode
+        public string GeneticCodeText
         {
             get
             {
@@ -235,17 +231,16 @@ namespace Evolution
             if (Index > 0)
             {
                 Index--;
-                IList<Position> positions = Organism.TranslateGeneticCodeIntoCellPositions(Organisms[Index].m_geneticCode.GeneticCodeStr, null);
                 ClearCanvasUIThread.Invoke();
-                foreach (Position position in positions)
+                foreach (GeneticCode.GrownCell cell in Organisms[Index].GeneticCode.Cells)
                 {
-                    SetAddToCanvasThread.Invoke(position.X, position.Y, ItemView.TYPE.CELL, ItemView.STATE.EXISTS);
+                    SetAddToCanvasThread.Invoke(cell.X, cell.Y, cell.Type);
                 }
                 SetUpdateUIThread.Invoke();
                 GenerationCount = Organisms[Index].GenerationCount;
                 MutationCount = Organisms[Index].MutationCount;
-                OrganismSize = Organisms[Index].Cells.Count;
-                GeneticCode = Organisms[Index].m_geneticCode.GeneticCodeStr;
+                OrganismSize = Organisms[Index].GeneticCode.Cells.Count;
+                GeneticCodeText = Organisms[Index].GeneticCode.ToString();
                 return true;
             }
             return false;
@@ -268,17 +263,16 @@ namespace Evolution
             if (Index < Organisms.Count - 1)
             {
                 ++Index;
-                IList<Position> positions = Organism.TranslateGeneticCodeIntoCellPositions(Organisms[Index].m_geneticCode.GeneticCodeStr, null);
                 ClearCanvasUIThread.Invoke();
-                foreach (Position position in positions)
+                foreach (GeneticCode.GrownCell cell in Organisms[Index].GeneticCode.Cells)
                 {
-                    SetAddToCanvasThread.Invoke(position.X, position.Y, ItemView.TYPE.CELL, ItemView.STATE.EXISTS);
+                    SetAddToCanvasThread.Invoke(cell.X, cell.Y, cell.Type);
                 }
                 SetUpdateUIThread.Invoke();
                 GenerationCount = Organisms[Index].GenerationCount;
                 MutationCount = Organisms[Index].MutationCount;
-                OrganismSize = Organisms[Index].Cells.Count;
-                GeneticCode = Organisms[Index].m_geneticCode.GeneticCodeStr;
+                OrganismSize = Organisms[Index].GeneticCode.Cells.Count;
+                GeneticCodeText = Organisms[Index].GeneticCode.ToString();
             }
         }
 

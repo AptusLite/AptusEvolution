@@ -14,11 +14,9 @@
 //   You should have received a copy of the GNU General Public License
 //   along with this program. If not, see<https://www.gnu.org/licenses/>.
 
-using Evolution.ViewModels;
 using System;
 using System.Configuration;
 using System.Windows;
-using System.Windows.Media;
 
 namespace Evolution
 {
@@ -30,9 +28,8 @@ namespace Evolution
         public MainWindow()
         {
             InitializeComponent();
-            EnvironmentViewModel.SetUpdateUIThread = new Action(UpdateCanvas);
             EnvironmentViewModel.ClearCanvasUIThread = new Action(ClearCanvasUIThread);
-            EnvironmentViewModel.SetAddToCanvasThread = new Action<double, double, ItemView.TYPE, Guid, ItemView.STATE>(this.AddCellItemView);
+            EnvironmentViewModel.ShowPictureUIThread = new Action<int[], int, int>(this.ShowPicture);
             EnvironmentViewModel.SetPetriDishSize = new Action<double, double>(this.UpdatePetriDish);
             EnvironmentViewModel.SetCanvas = this.canvas;
             petridish.Width = Convert.ToInt16(ConfigurationManager.AppSettings["WorldWidth"]);
@@ -53,8 +50,7 @@ namespace Evolution
         {
             void action()
             {
-                canvas.rects.Clear();
-                UpdateUiThread();
+                canvas.Clear();
             }
             this.Dispatcher.Invoke(action);
         }
@@ -66,47 +62,14 @@ namespace Evolution
             UpdateUiThread();
         }
 
-        public void UpdateAddCanvas(double left, double top, ItemView.TYPE type, Guid identifier, ItemView.STATE state)
+        private void ShowPicture(int[] pixels, int width, int height)
         {
-            if (state == ItemView.STATE.FINISHED)
-            {
-                canvas.rects.Remove(identifier);
-                return;
-            }
-            canvas.rects.TryGetValue(identifier, out EvolutionCanvas.MyRect myrect);
-            if (myrect != null)
-            {
-                myrect.Rect.X = left;
-                myrect.Rect.Y = top;
-            }
-            else
-            {
-                SolidColorBrush myBrush;
-                if (type == ItemView.TYPE.FOOD)
-                {
-                    myBrush = new SolidColorBrush(Colors.Red);
-                }
-                else
-                {
-                    myBrush = new SolidColorBrush(Colors.Cyan);
-                }
-                canvas.rects.Add(identifier, new EvolutionCanvas.MyRect() { Brush = myBrush, Rect = new Rect(left, top, 1.0f, 1.0f) });
-            }
-        }
-
-        private void AddCellItemView(double left, double top, ItemView.TYPE type, Guid identifier, ItemView.STATE state)
-        {
-            this.Dispatcher.Invoke(new Action<double, double, ItemView.TYPE, Guid, ItemView.STATE>(UpdateAddCanvas), left, top, type, identifier, state);
+            this.Dispatcher.Invoke(() => canvas.ShowPicture(pixels, width, height));
         }
 
         private void UpdatePetriDish(double x, double y)
         {
             this.Dispatcher.Invoke(new Action<double, double>(UpdatePetriDishSize), x, y);
-        }
-
-        private void UpdateCanvas()
-        {
-            this.Dispatcher.Invoke(UpdateUiThread);
         }
 
         private void Exit_Click(object sender, RoutedEventArgs e)

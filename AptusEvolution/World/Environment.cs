@@ -1,64 +1,77 @@
-﻿//   AptusEvolution - An Evolution Simulation
-//   Copyright(C) 2020 - Brendan Price 
-//
-//   This program is free software: you can redistribute it and/or modify
-//   it under the terms of the GNU General Public License as published by
-//   the Free Software Foundation, either version 3 of the License, or
-//   (at your option) any later version.
-//
-//   This program is distributed in the hope that it will be useful,
-//   but WITHOUT ANY WARRANTY; without even the implied warranty of
-//   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-//   GNU General Public License for more details.
-//
-//   You should have received a copy of the GNU General Public License
-//   along with this program. If not, see<https://www.gnu.org/licenses/>.
+﻿ //   AptusEvolution - An Evolution Simulation
+ //   Copyright(C) 2020 - Brendan Price 
+ //
+ //   This program is free software: you can redistribute it and/or modify
+ //   it under the terms of the GNU General Public License as published by
+ //   the Free Software Foundation, either version 3 of the License, or
+ //   (at your option) any later version.
+ //
+ //   This program is distributed in the hope that it will be useful,
+ //   but WITHOUT ANY WARRANTY; without even the implied warranty of
+ //   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ //   GNU General Public License for more details.
+ //
+ //   You should have received a copy of the GNU General Public License
+ //   along with this program. If not, see<https://www.gnu.org/licenses/>.
 
+using Evolution.Replicator;
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Configuration;
-using System.Diagnostics;
 using System.Linq;
-using System.Threading;
-using Evolution.MathGame;
-using Evolution.Replicator;
 
 namespace Evolution.World
 {
     public class Environment
     {
         //Default values derived from app.config
-        private static int s_worldWidth = ((Convert.ToInt16(ConfigurationManager.AppSettings["WorldWidth"])) - (Convert.ToInt16(ConfigurationManager.AppSettings["PetriDishBorderThickness"]) * 2));
-        private static int s_worldHeight = ((Convert.ToInt16(ConfigurationManager.AppSettings["WorldHeight"])) - (Convert.ToInt16(ConfigurationManager.AppSettings["PetriDishBorderThickness"]) * 2));
-        private readonly bool LIFE_FORM_COLLISION_DETECTION = Convert.ToBoolean(ConfigurationManager.AppSettings["LifeFormCollisionDetection"]);
-        private static bool s_mutationAllowed = Convert.ToBoolean(ConfigurationManager.AppSettings["MutationAllowed"]);
+        private static readonly int s_border = Convert.ToInt16(ConfigurationManager.AppSettings["PetriDishBorderThickness"]);
+        private static int s_worldWidth = Convert.ToInt16(ConfigurationManager.AppSettings["WorldWidth"]) - s_border * 2;
+        private static int s_worldHeight = Convert.ToInt16(ConfigurationManager.AppSettings["WorldHeight"]) - s_border * 2;
         public static int FoodRate { get; set; } = Convert.ToInt16(ConfigurationManager.AppSettings["FoodRatePerStep"]);
         public static int DefaultOrganismAmtAtStart { get; set; } = Convert.ToInt16(ConfigurationManager.AppSettings["OrangismAmtWhenRun"]);
         public static int DefaultFoodAmtAtStart { get; set; } = Convert.ToInt16(ConfigurationManager.AppSettings["FoodAmtWhenRun"]);
+        public static bool AllowMutation { get; set; } = Convert.ToBoolean(ConfigurationManager.AppSettings["MutationAllowed"]);
 
-        //organism
-        private volatile IDictionary<Guid, Organism> m_organisms = new Dictionary<Guid, Organism>(1000);
-        private volatile IList<Guid> m_organismRemoved = new List<Guid>();
-        private volatile IDictionary<Guid, Func<Organism.State>> m_moveActions = new Dictionary<Guid, Func<Organism.State>>();
-        public static Organism LastOrganismToDie {get; set;}
+        //Life begins as a single leaf. It would wander if it had a tail, so that growing one is useful straight away
+        public static string FirstLife { get; set; } = "L";
+        private const int FIRST_TURN_STEPS = 120;
+        public static int FirstMutationPercent { get; set; } = 10;
 
-        //free-fall food
-        private volatile ConcurrentDictionary<Guid, Food> m_foods = new ConcurrentDictionary<Guid, Food>();         //container of food
-        private volatile ConcurrentDictionary<string, Guid> m_FoodsPos = new ConcurrentDictionary<string, Guid>();  //container of food position key, to food identifier
-        private volatile IList<Guid> m_foodExpired = new List<Guid>();                                              //container of food expired identifiers
-        private readonly PriorityQueue<Food, long> m_foodExpiryQueue = new PriorityQueue<Food, long>();             //food in the order it expires, by step
-        private long m_currentStep = 0;                                                                             //steps taken so far, guarded by FoodLock2
-        public static readonly object FoodLock2 = new object();
-        private const int STEPS_BETWEEN_FOOD_DROPS = 100;
-        
-        //Use for checkout collision between organisms
-        private volatile IDictionary<string, IList<Guid>> cellPositionToOrganism = new Dictionary<string, IList<Guid>>();
+        private const int MIN_WORLD_SIZE = 20;
+        private const int TRIES_TO_PLACE_CHILD = 10;
+
+        public static Organism LastOrganismToDie { get; set; }
 
         /// <summary>
         /// The seed of this run. The same seed, with the same settings, gives the same history.
         /// </summary>
         public int Seed { get; }
+
+        /// <summary>
+        /// Steps taken so far
+        /// </summary>
+        public long CurrentStep { get; private set; }
+
+        //Cells and food can be in rows and columns from 1 to one less than these
+        public int Width { get; }
+        public int Height { get; }
+
+        //The world as squares. The arrays have a spare row and column at each edge, so that every neighbour of a cell exists
+        private readonly int m_stride;
+        private readonly int[] m_reach;                 //a cell's own square, and the four beside it
+        private readonly Cell[] m_cellsAt;              //the first cell in each square. Others follow by NextInSquare
+        private readonly Food[] m_foodAt;
+        private readonly Cell[] m_topLeafInColumn;      //others follow by NextLeafBelow
+        private readonly double[] m_lightAtRow;
+
+        private List<Organism> m_organisms = new List<Organism>();
+        private readonly List<(Cell Cell, Organism By)> m_spiked = new List<(Cell, Organism)>();
+        private readonly PriorityQueue<Food, long> m_foodByExpiry = new PriorityQueue<Food, long>();
+        private readonly List<Food> m_foods = new List<Food>(); //may include some that has gone, until it next sinks
+
+        public int FoodCount { get; private set; }
+        public int HighestGenerationCount { get; private set; }
 
         public Environment() : this(Random.Shared.Next()) {}
 
@@ -66,386 +79,417 @@ namespace Evolution.World
         {
             Seed = seed;
             Chance.Restart(seed);
-        }
 
-        public void ClearEverything()
-        {
-            Organisms.Clear();
-            OrganismRemoved.Clear();
-            m_moveActions.Clear();
-            lock (FoodLock2)
+            Width = Math.Max(MIN_WORLD_SIZE, s_worldWidth);
+            Height = Math.Max(MIN_WORLD_SIZE, s_worldHeight);
+            m_stride = Width + 1;
+            m_reach = new int[] { 0, -1, 1, -m_stride, m_stride };
+            m_cellsAt = new Cell[m_stride * (Height + 1)];
+            m_foodAt = new Food[m_cellsAt.Length];
+            m_topLeafInColumn = new Cell[m_stride];
+            m_lightAtRow = new double[Height];
+            for (int y = 0; y < Height; y++)
             {
-                m_foodExpiryQueue.Clear();
-                m_foods.Clear();
-                m_FoodsPos.Clear();
-                FoodRemoved.Clear();
-            }
-            cellPositionToOrganism.Clear();
-            HighestGenerationCount = 0;
-        }
-
-        public static readonly object m_OrganismLock = new object();
-        public static Object OrganismLock
-        {
-            get
-            {
-                return m_OrganismLock;
+                m_lightAtRow[y] = Rules.LightAt(y);
             }
         }
 
         public void PopulateDefaultNumbersOfOrganismsAndFoodAtStart()
         {
+            GeneticCode code = new GeneticCode(FirstLife, Movement.RANDOM, FIRST_TURN_STEPS, FirstMutationPercent);
             for (int i = 0; i < DefaultOrganismAmtAtStart; i++)
             {
-                //Populate default organisms - Obtain unique Start position not taken by another organism
-                Position randomStartPosition;
-                while(true)
-                {
-                    randomStartPosition = GenerateRandomStartPosition();
-                    if(!cellPositionToOrganism.ContainsKey(Food.GenerateFoodPositionKey(randomStartPosition)))
-                    {
-                        break;
-                    }
-                }
-                Organism organism = new Organism(randomStartPosition, new Propulsion(Propulsion.GenerateRandomPropulsionPosOnCell()), GenerateRandomSpeed());
-                m_organisms.Add(organism.Identifier, organism);
-                m_moveActions.Add(organism.Identifier, organism.Move);
-                if(LIFE_FORM_COLLISION_DETECTION)
-                {
-                    IList<Guid> organismIdentList = new List<Guid>();
-                    organismIdentList.Add(organism.Identifier);
-                    cellPositionToOrganism.Add(Food.GenerateFoodPositionKey(organism.Cells[0].Position), organismIdentList);
-                }
+                //Near the surface, where there is light
+                AddOrganism(new Organism(null, code, Chance.Next(1, Width), Chance.Next(1, Height / 4), code.GrowCost));
             }
-            //Populate default food 
             for (int i = 0; i < DefaultFoodAmtAtStart; i++)
-            {
-                AddFood(new Food(GenerateRandomStartPosition()));
-            }
-        }
-
-        /// <summary>
-        /// Add food to FoodsPos container, and if successful (i.e. this food position has not already been taken by another food object), then add it to food container
-        /// </summary>
-        /// <param name="food"></param>
-        /// <returns></returns>
-        private bool AddFood(Food food)
-        {
-            lock (FoodLock2)
-            {
-                bool success = false;
-                if (m_FoodsPos.TryAdd(food.PosKey, food.Identifier))
-                {
-                    success = m_foods.TryAdd(food.Identifier, food);
-                    m_foodExpiryQueue.Enqueue(food, m_currentStep + Food.FoodExpirySteps);
-                }
-                return success;
-            }
-        }
-
-        private void DropFood()
-        {
-            for (int foodNo = 0; foodNo < FoodRate; foodNo++)
-            {
-                AddFood(new Food(GenerateRandomStartPosition()));
-            }
-        }
-
-        /// <summary>
-        /// Count a step, and remove the food that has now expired. Going by steps, not the clock, means that food lasts just as long
-        /// for the organisms in fast forward as at normal speed, and does not expire while paused.
-        /// </summary>
-        private void ExpireFood()
-        {
-            lock (FoodLock2)
-            {
-                m_currentStep++;
-                while (m_foodExpiryQueue.TryPeek(out Food food, out long expiresAtStep) && expiresAtStep <= m_currentStep)
-                {
-                    m_foodExpiryQueue.Dequeue();
-                    RemoveFood(food); //Does nothing if it has already been eaten
-                }
-            }
-        }
-
-        /// <summary>
-        /// Remove food from the world. Returns false if it was already gone, so that only one organism can ever eat it.
-        /// </summary>
-        /// <param name="food"></param>
-        /// <returns></returns>
-        private bool RemoveFood(Food food)
-        {
-            lock (FoodLock2)
-            {
-                if (!m_foods.TryRemove(food.Identifier, out _))
-                {
-                    return false;
-                }
-                m_foodExpired.Add(food.Identifier);
-                //Only free the position if it belongs to this food, otherwise other food there would stay visible but could never be eaten
-                m_FoodsPos.TryRemove(new KeyValuePair<string, Guid>(food.PosKey, food.Identifier));
-                return true;
-            }
-        }
-
-        private static int NextRandomNumber(int min, int max)
-        {
-            return Chance.Next(min, max);
-        }
-
-        private Position GenerateRandomStartPosition()
-        {
-            return new Position(NextRandomNumber(5, s_worldWidth - 5), NextRandomNumber(5, s_worldHeight - 5));
-        }
-
-        private int GenerateRandomSpeed()
-        {
-            return NextRandomNumber(Organism.MIN_SPEED, Organism.MAX_SPEED);
-        }
-
-        private IList<Organism> Organisms
-        {
-            get
-            {
-                return m_organisms.Values.ToList<Organism>();
-            }
-        }
-
-        public static bool AllowMutation
-        {
-            get
-            {
-                return s_mutationAllowed;
-            }
-            set
-            {
-                s_mutationAllowed = Organism.AllowMutation = value;
-            }
-        }
-
-        public void Step()
-        {
-            void action(Organism organism)
-            {
-                Organism.State state;
-                lock (OrganismLock)
-                {
-                    state = m_moveActions[organism.Identifier].Invoke();
-                }
-
-                if (Organism.State.DEAD == state)
-                {
-
-                    lock (FoodLock2)
-                    {
-                        foreach (Cell cell in organism.Cells)
-                        {
-                            AddFood(new Food(new Position(cell.Position.X, cell.Position.Y)));
-                        }
-                    }
-                    lock (OrganismLock)
-                    {
-                        foreach (Cell cell in organism.Cells)
-                        {
-                            m_organismRemoved.Add(cell.Identifier);
-                        }
-                        m_organisms.Remove(organism.Identifier);
-                        m_moveActions.Remove(organism.Identifier);
-                        if (OrganismCount == 0) //The last organism has died.
-                        {
-                            LastOrganismToDie = organism;
-                        }
-                    }
-                }
-                else if (Organism.State.REPLICATING == state)
-                {
-                    lock (OrganismLock)
-                    {
-                        Organism newOrganism = new Organism(organism);
-                        m_organisms.Add(newOrganism.Identifier, newOrganism);
-                        m_moveActions.Add(newOrganism.Identifier, newOrganism.Move);
-
-                        if (LIFE_FORM_COLLISION_DETECTION)
-                        {
-                            foreach (Cell cell in newOrganism.Cells)
-                            {
-                                string cellPositionToOrganismKey = Food.GenerateFoodPositionKey(cell.Position);
-                                cellPositionToOrganism.TryGetValue(cellPositionToOrganismKey, out IList<Guid> organismIdentList);
-                                if (organismIdentList == null)
-                                {
-                                    organismIdentList = new List<Guid>
-                                    {
-                                        newOrganism.Identifier
-                                    };
-                                    cellPositionToOrganism.Add(cellPositionToOrganismKey, organismIdentList);
-                                }
-                                else
-                                {
-                                    organismIdentList.Add(newOrganism.Identifier);
-                                }
-                            }
-                        }
-                    }
-                }
-                else if (Organism.State.ALIVE == state)
-                {
-                    IList<Food> foods = GetEatenFood(organism);
-                    foreach (Food food in foods)
-                    {
-                        if (RemoveFood(food))
-                        {
-                            organism.Consume(food);
-                        }
-                    }
-                    lock (OrganismLock)
-                    {
-                        foreach (Cell cell in organism.Cells)
-                        {
-                            string cellPositionToOrganismKey = Food.GenerateFoodPositionKey(cell.Position);
-                            cellPositionToOrganism.TryGetValue(cellPositionToOrganismKey, out IList<Guid> organismIdentList);
-                            if (organismIdentList == null)
-                            {
-                                organismIdentList = new List<Guid>
-                                {
-                                    organism.Identifier
-                                };
-                                cellPositionToOrganism.Add(cellPositionToOrganismKey, organismIdentList);
-                            }
-                            else
-                            {
-                                organismIdentList.Add(organism.Identifier);
-                            }
-                        }
-                    }
-                }
-            }
-
-            void checkCollision(Organism organism)
-            {
-                // Determine if there is a collision (e.g.something was attacked, so to speak)
-                foreach (Cell cell in organism.Cells)
-                {
-                    string cellPositionToOrganismKey = Food.GenerateFoodPositionKey(cell.Position);
-                    IList<Guid> organismIdentList = new List<Guid>();
-                    cellPositionToOrganism.TryGetValue(cellPositionToOrganismKey, out organismIdentList);
-                    if (organismIdentList != null && organismIdentList.Count > 1)
-                    {
-                        lock (OrganismLock)
-                        {
-                            foreach (Guid guid in organismIdentList)
-                            {
-                                if (!guid.Equals(organism.Identifier))
-                                {
-                                    m_organisms.TryGetValue(guid, out Organism collidedWith);
-
-                                    //Perhaps Don't kills 'consume' your child or parent..forget this
-                                    if (collidedWith != null)
-                                    {
-                                        //this organism can consume the other organism -> actually, instead, it just kills the other organism, which natually gives it a chance to eat it
-                                        if (organism.Force > collidedWith.Force)
-                                        {
-                                            collidedWith.HasBeenKilled = true;
-                                        }
-                                        else if (collidedWith.Force > organism.Force)
-                                        {
-                                            organism.HasBeenKilled = true;
-                                        }
-                                        //else they are equal interms of force, destroy both or leave alone? - Leave both alone
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            //Perform all the steps
-            //One at a time and in order, as doing them at once gives a different history each time
-            if (m_currentStep % STEPS_BETWEEN_FOOD_DROPS == 0)
             {
                 DropFood();
             }
-            foreach (Organism organism in Organisms)
-            {
-                action(organism);
-            }
+        }
 
-            //Now check if collisions have occured.
-            if(LIFE_FORM_COLLISION_DETECTION)
-            {
-                foreach (Organism organism in Organisms)
-                {
-                    checkCollision(organism);
-                }
-
-                lock (OrganismLock)
-                {
-                    foreach(Guid guid in OrganismRemoved)
-                    {
-                        m_moveActions.Remove(guid);
-                    }
-                    cellPositionToOrganism.Clear(); //get rid of all cell positions and their associated organisms GUIDs
-                }
-            }
-            ExpireFood();
+        public void AddOrganism(Organism organism)
+        {
+            m_organisms.Add(organism);
+            HighestGenerationCount = Math.Max(HighestGenerationCount, organism.GenerationCount);
         }
 
         /// <summary>
-        /// Determine if the organism has eaten any food (i.e. a single cell's position of the organism has come into contact with a food's position, when position is equal)
-        /// Return the collection of food that the organism has eaten 'come into contact with'
+        /// Take every organism through one step. They go one at a time and in order, as otherwise each run would be different.
         /// </summary>
-        /// <param name="org"></param>
-        public IList<Food> GetEatenFood(Organism organism)
+        public void Step()
         {
-            IList<Food> foods = new List<Food>(); 
-
-            foreach(Cell cell in organism.Cells)
+            if (CurrentStep % Rules.StepsBetweenFoodDrops == 0)
             {
-                Food food;
-                if (m_FoodsPos.TryGetValue(Food.GenerateFoodPositionKey(cell.Position), out Guid val)) //Cell's position as key may have a food guid associated
-                { 
-                    if(m_foods.TryGetValue(val, out food))    //Use the associated food guid
+                for (int i = 0; i < FoodRate; i++)
+                {
+                    DropFood();
+                }
+            }
+            CurrentStep++;
+            ExpireFood();
+            if (Rules.FoodSinksEvery > 0 && CurrentStep % Rules.FoodSinksEvery == 0)
+            {
+                SinkFood();
+            }
+
+            foreach (Organism organism in m_organisms)
+            {
+                organism.Move(Width, Height);
+            }
+            PlaceCells();
+            ShineLight();
+            UseSpikes();
+            UseMouths();
+            LiveDieAndReplicate();
+            ClearCells();
+        }
+
+        private int SquareOf(Cell cell)
+        {
+            return cell.Y * m_stride + cell.X;
+        }
+
+        private bool IsInWorld(int x, int y)
+        {
+            return x > 0 && y > 0 && x < Width && y < Height;
+        }
+
+        private void PlaceCell(Cell cell)
+        {
+            int square = SquareOf(cell);
+            cell.NextInSquare = m_cellsAt[square];
+            m_cellsAt[square] = cell;
+        }
+
+        private void PlaceCells()
+        {
+            foreach (Organism organism in m_organisms)
+            {
+                foreach (Cell cell in organism.Cells)
+                {
+                    PlaceCell(cell);
+                }
+            }
+        }
+
+        private void ClearCells()
+        {
+            Array.Clear(m_cellsAt, 0, m_cellsAt.Length);
+        }
+
+        /// <summary>
+        /// Each leaf takes a share of the light reaching it, and leaves the rest for those below
+        /// </summary>
+        private void ShineLight()
+        {
+            Array.Clear(m_topLeafInColumn, 0, m_topLeafInColumn.Length);
+            foreach (Organism organism in m_organisms)
+            {
+                foreach (Cell cell in organism.Cells)
+                {
+                    if (cell.Type != CellType.Leaf)
                     {
-                        foods.Add(food);
+                        continue;
+                    }
+                    Cell above = null;
+                    Cell below = m_topLeafInColumn[cell.X];
+                    while (below != null && below.Y <= cell.Y)
+                    {
+                        above = below;
+                        below = below.NextLeafBelow;
+                    }
+                    cell.NextLeafBelow = below;
+                    if (above == null)
+                    {
+                        m_topLeafInColumn[cell.X] = cell;
+                    }
+                    else
+                    {
+                        above.NextLeafBelow = cell;
                     }
                 }
-                else //If you cannot detect cell and food position are equal, it may be that the organism (and thus it's cells) have moved fast from prev to current position, so check between
+            }
+            foreach (Cell top in m_topLeafInColumn)
+            {
+                double unshaded = 1;
+                for (Cell leaf = top; leaf != null; leaf = leaf.NextLeafBelow)
                 {
-                    //IList<string> foodKeys = Food.GenerateFoodPositionKeys(cell.PrevPosition, cell.Propulsion.PropulsionPositionOnCell, Convert.ToInt32(MathSim.Distance(cell.PrevPosition, cell.Position)));
-                    IList<string> foodKeys = Food.GenerateFoodPositionKeys(cell.PrevPosition, cell.Position);
-                    foreach (string key in foodKeys)
+                    leaf.Owner.Gain(m_lightAtRow[leaf.Y] * unshaded * Rules.LeafShare, WayOfLife.Plant);
+                    unshaded *= 1 - Rules.LeafShare;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Spikes destroy the cells they touch, all at the same moment, so two spikes destroy each other
+        /// </summary>
+        private void UseSpikes()
+        {
+            m_spiked.Clear();
+            foreach (Organism organism in m_organisms)
+            {
+                foreach (Cell spike in organism.Cells)
+                {
+                    if (spike.Type != CellType.Spike)
                     {
-                        if (m_FoodsPos.TryGetValue(key, out val))
+                        continue;
+                    }
+                    int square = SquareOf(spike);
+                    foreach (int offset in m_reach)
+                    {
+                        for (Cell cell = m_cellsAt[square + offset]; cell != null; cell = cell.NextInSquare)
                         {
-                            if (m_foods.TryGetValue(val, out food))
+                            if (cell.Type == CellType.Shell || cell.IsDestroyed || cell.Owner == organism || cell.Owner.IsCloseFamily(organism))
                             {
-                                foods.Add(food);
+                                continue;
                             }
+                            cell.IsDestroyed = true;
+                            m_spiked.Add((cell, organism));
                         }
                     }
                 }
             }
-            return foods;
-        }
-
-        public IList<Cell> Cells
-        {
-            get
+            foreach ((Cell cell, Organism by) in m_spiked)
             {
-                List<Cell> cells = new List<Cell>();
-                foreach (Organism org in Organisms)
-                {
-                    cells.AddRange(org.Cells);
-                }
-                return cells;
+                LeaveFood(cell, cell.Owner.LoseCell(cell), by);
             }
         }
 
-        public IList<Food> Foods
+        /// <summary>
+        /// Each mouth that is not still digesting eats one thing that it touches: a piece of food, or a leaf
+        /// </summary>
+        private void UseMouths()
+        {
+            foreach (Organism organism in m_organisms)
+            {
+                foreach (Cell mouth in organism.Cells)
+                {
+                    if (mouth.Type == CellType.Mouth && mouth.DigestingUntil <= CurrentStep)
+                    {
+                        double energy = EatFood(mouth);
+                        if (energy == 0)
+                        {
+                            energy = BiteLeaf(mouth);
+                        }
+                        mouth.DigestingUntil = CurrentStep + (long)(energy * Rules.DigestStepsPerEnergy);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Returns the energy eaten, or 0 if there was nothing to eat
+        /// </summary>
+        private double EatFood(Cell mouth)
+        {
+            int square = SquareOf(mouth);
+            foreach (int offset in m_reach)
+            {
+                Food food = m_foodAt[square + offset];
+                if (food != null)
+                {
+                    WayOfLife from = food.DestroyedBy != mouth.Owner ? WayOfLife.Scavenger : food.WasLeaf ? WayOfLife.Grazer : WayOfLife.Hunter;
+                    mouth.Owner.Gain(food.Energy, from);
+                    RemoveFood(food);
+                    return food.Energy;
+                }
+            }
+            return 0;
+        }
+
+        private double BiteLeaf(Cell mouth)
+        {
+            int square = SquareOf(mouth);
+            foreach (int offset in m_reach)
+            {
+                for (Cell cell = m_cellsAt[square + offset]; cell != null; cell = cell.NextInSquare)
+                {
+                    if (cell.Type == CellType.Leaf && !cell.IsDestroyed && cell.Owner != mouth.Owner && !cell.Owner.IsCloseFamily(mouth.Owner))
+                    {
+                        double energy = cell.Owner.LoseCell(cell);
+                        mouth.Owner.Gain(energy, WayOfLife.Grazer);
+                        return energy;
+                    }
+                }
+            }
+            return 0;
+        }
+
+        private void LiveDieAndReplicate()
+        {
+            List<Organism> next = new List<Organism>(m_organisms.Count + 16);
+            List<Organism> children = new List<Organism>();
+            Organism lastToDie = null;
+            foreach (Organism organism in m_organisms)
+            {
+                organism.Spend(organism.Upkeep);
+                if (organism.IsDead)
+                {
+                    foreach (Cell cell in organism.Cells)
+                    {
+                        cell.IsDestroyed = true;
+                        LeaveFood(cell, organism.EnergyInCell, null);
+                    }
+                    organism.Die();
+                    lastToDie = organism;
+                    continue;
+                }
+                next.Add(organism);
+                if (Rules.WoundsHeal && organism.IsWounded)
+                {
+                    Heal(organism);
+                }
+                if (organism.CanReplicate)
+                {
+                    Organism child = Replicate(organism);
+                    if (child != null)
+                    {
+                        children.Add(child);
+                    }
+                }
+            }
+            m_organisms = next;
+            foreach (Organism child in children)
+            {
+                AddOrganism(child);
+            }
+            if (m_organisms.Count == 0 && lastToDie != null)
+            {
+                LastOrganismToDie = lastToDie;
+            }
+        }
+
+        private void Heal(Organism organism)
+        {
+            Cell cell = organism.NextCellToHeal();
+            if (cell != null && IsInWorld(cell.X, cell.Y) && m_cellsAt[SquareOf(cell)] == null)
+            {
+                organism.Heal(cell);
+                PlaceCell(cell);
+            }
+        }
+
+        /// <summary>
+        /// Returns null if there was no room nearby, or the child would cost too much. The parent can then try again next step.
+        /// </summary>
+        private Organism Replicate(Organism parent)
+        {
+            GeneticCode code = AllowMutation ? parent.GeneticCode.ForChild() : parent.GeneticCode;
+            double left = parent.Energy - code.GrowCost;
+            if (left <= 0)
+            {
+                return null;
+            }
+            for (int i = 0; i < TRIES_TO_PLACE_CHILD; i++)
+            {
+                int x = parent.X + Chance.Next(-Rules.SeedDistance, Rules.SeedDistance + 1);
+                int y = parent.Y + Chance.Next(-Rules.SeedDistance, Rules.SeedDistance + 1);
+                if (code.Cells.All(cell => IsInWorld(x + cell.X, y + cell.Y) && m_cellsAt[(y + cell.Y) * m_stride + x + cell.X] == null))
+                {
+                    parent.Spend(code.GrowCost + left / 2);
+                    Organism child = new Organism(parent, code, x, y, left / 2);
+                    foreach (Cell cell in child.Cells)
+                    {
+                        PlaceCell(cell);
+                    }
+                    return child;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Drop a piece of food somewhere at random. If some is already there, it is lost.
+        /// </summary>
+        private void DropFood()
+        {
+            AddFood(new Food(Chance.Next(1, Width), Chance.Next(1, Height), Rules.FoodEnergy));
+        }
+
+        /// <summary>
+        /// A dead cell becomes food, in its own square or one beside it
+        /// </summary>
+        private void LeaveFood(Cell cell, double energy, Organism destroyedBy)
+        {
+            int square = SquareOf(cell);
+            foreach (int offset in m_reach)
+            {
+                int x = (square + offset) % m_stride;
+                int y = (square + offset) / m_stride;
+                if (IsInWorld(x, y) && AddFood(new Food(x, y, energy, destroyedBy, cell.Type == CellType.Leaf)))
+                {
+                    return;
+                }
+            }
+        }
+
+        private bool AddFood(Food food)
+        {
+            int square = food.Y * m_stride + food.X;
+            if (m_foodAt[square] != null)
+            {
+                return false;
+            }
+            m_foodAt[square] = food;
+            m_foods.Add(food);
+            m_foodByExpiry.Enqueue(food, CurrentStep + Food.FoodExpirySteps);
+            FoodCount++;
+            return true;
+        }
+
+        /// <summary>
+        /// Move all food down a row, unless it is on the floor, or on top of other food
+        /// </summary>
+        private void SinkFood()
+        {
+            m_foods.RemoveAll(food => food.IsGone);
+            foreach (Food food in m_foods)
+            {
+                int square = food.Y * m_stride + food.X;
+                if (food.Y + 1 < Height && m_foodAt[square + m_stride] == null)
+                {
+                    m_foodAt[square] = null;
+                    m_foodAt[square + m_stride] = food;
+                    food.Y++;
+                }
+            }
+        }
+
+        private void RemoveFood(Food food)
+        {
+            if (!food.IsGone)
+            {
+                food.IsGone = true;
+                m_foodAt[food.Y * m_stride + food.X] = null;
+                FoodCount--;
+            }
+        }
+
+        /// <summary>
+        /// Going by steps, not the clock, means that food lasts just as long in fast forward, and does not expire while paused
+        /// </summary>
+        private void ExpireFood()
+        {
+            while (m_foodByExpiry.TryPeek(out Food food, out long expiresAtStep) && (food.IsGone || expiresAtStep <= CurrentStep))
+            {
+                RemoveFood(m_foodByExpiry.Dequeue());
+            }
+        }
+
+        public IReadOnlyList<Organism> Organisms
         {
             get
             {
-                return m_foods.Values.ToList<Food>();
+                return m_organisms;
+            }
+        }
+
+        public IEnumerable<Food> Foods
+        {
+            get
+            {
+                return m_foods.Where(food => !food.IsGone);
             }
         }
 
@@ -457,11 +501,11 @@ namespace Evolution.World
             }
         }
 
-        public int FoodCount
+        public int LargestOrganismSize
         {
             get
             {
-                return m_foods.Count;
+                return m_organisms.Count == 0 ? 0 : m_organisms.Max(organism => organism.Cells.Count);
             }
         }
 
@@ -477,23 +521,15 @@ namespace Evolution.World
             }
         }
 
-        public IList<Guid> FoodRemoved
-        {
-            get
-            {
-                return m_foodExpired;
-            }
-        }
-
+        //These include the border of the petri dish when read, but not when set
         public static int WorldHeight
         {
             get
             {
-                return s_worldHeight + (Convert.ToInt16(ConfigurationManager.AppSettings["PetriDishBorderThickness"]) * 2);
+                return s_worldHeight + s_border * 2;
             }
             set
             {
-                Organism.WorldHeight = value;
                 s_worldHeight = value;
             }
         }
@@ -502,51 +538,11 @@ namespace Evolution.World
         {
             get
             {
-                return s_worldWidth + (Convert.ToInt16(ConfigurationManager.AppSettings["PetriDishBorderThickness"]) * 2);
+                return s_worldWidth + s_border * 2;
             }
             set
             {
-                Organism.WorldWidth = value;
                 s_worldWidth = value;
-            }
-        }
-
-        /// <summary>
-        /// Contains collection of all cells of all organisms that have been removed
-        /// </summary>
-        public IList<Guid> OrganismRemoved
-        {
-            get
-            {
-                return m_organismRemoved;
-            }
-        }
-
-        public int LargestOrganismSize
-        {
-            get
-            {
-                int largest = 0;
-                foreach(Organism organism in m_organisms.Values.ToList())
-                {
-                    if(organism.Cells.Count > largest)
-                    {
-                        largest = organism.Cells.Count;
-                    }
-                }
-                return largest;
-            }
-        }
-        
-        public int HighestGenerationCount
-        {
-            get
-            {
-                return Organism.HighestGenerationCount;
-            }
-            set
-            {
-                Organism.HighestGenerationCount = value;
             }
         }
     }

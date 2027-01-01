@@ -34,6 +34,7 @@
         </Border>
         <!-- Evolution screen (Petri Dish) -->
         <Border Grid.Row="2" Background="Black">
+            <Viewbox Margin="4">
             <Border Grid.Row="2" x:Name="petridish" Background="Black" BorderBrush="Cyan">
                 <local:EvolutionCanvas  x:Name="canvas">
                     <Popup Name="ViewHistoryPopup" Placement="Center" IsOpen="{Binding IsExtinct}" Width="{Binding ActualWidth, ElementName=petridish}" Height="{Binding ActualHeight, ElementName=petridish}">
@@ -65,6 +66,7 @@
                     </Popup>
                 </local:EvolutionCanvas>
             </Border>
+            </Viewbox>
         </Border>
         <Border Grid.Row="3" Background="Black">
             <Label Content="{Binding State}" HorizontalAlignment="Center" Foreground="White" VerticalAlignment="Center"/>
