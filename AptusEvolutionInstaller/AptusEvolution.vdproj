@@ -168,7 +168,7 @@
         {
             "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_032E90214D404DCE9FC4D25F2D36CAD2"
             {
-            "SourcePath" = "8:..\\AptusEvolution\\bin\\Release\\net5.0-windows\\AptusEvolution.exe"
+            "SourcePath" = "8:..\\AptusEvolution\\bin\\Release\\net10.0-windows\\AptusEvolution.exe"
             "TargetName" = "8:AptusEvolution.exe"
             "Tag" = "8:"
             "Folder" = "8:_8A0B79FBD7604E30BC502F454092EEF1"
@@ -188,7 +188,7 @@
             }
             "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_422E0747C1874B28A2A8D1ED424E15F1"
             {
-            "SourcePath" = "8:..\\AptusEvolution\\bin\\Release\\net5.0-windows\\AptusEvolution.dll.config"
+            "SourcePath" = "8:..\\AptusEvolution\\bin\\Release\\net10.0-windows\\AptusEvolution.dll.config"
             "TargetName" = "8:AptusEvolution.dll.config"
             "Tag" = "8:"
             "Folder" = "8:_8A0B79FBD7604E30BC502F454092EEF1"
@@ -239,7 +239,7 @@
                     "Attributes" = "3:512"
                     }
                 }
-            "SourcePath" = "8:..\\AptusEvolution\\bin\\Release\\net5.0-windows\\AptusEvolution.dll"
+            "SourcePath" = "8:..\\AptusEvolution\\bin\\Release\\net10.0-windows\\AptusEvolution.dll"
             "TargetName" = "8:"
             "Tag" = "8:"
             "Folder" = "8:_8A0B79FBD7604E30BC502F454092EEF1"
@@ -259,7 +259,7 @@
             }
             "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_6E688C963BBC4C80A287D31AE6623776"
             {
-            "SourcePath" = "8:..\\AptusEvolution\\bin\\Release\\net5.0-windows\\AptusEvolution.runtimeconfig.json"
+            "SourcePath" = "8:..\\AptusEvolution\\bin\\Release\\net10.0-windows\\AptusEvolution.runtimeconfig.json"
             "TargetName" = "8:AptusEvolution.runtimeconfig.json"
             "Tag" = "8:"
             "Folder" = "8:_8A0B79FBD7604E30BC502F454092EEF1"
@@ -1011,7 +1011,7 @@
         {
             "{5259A561-127C-4D43-A0A1-72F10C7B3BF8}:_9F421BBCB8BC44459E05DABDC7166221"
             {
-            "SourcePath" = "8:..\\AptusEvolution\\obj\\Release\\net5.0-windows\\AptusEvolution.dll"
+            "SourcePath" = "8:..\\AptusEvolution\\obj\\Release\\net10.0-windows\\AptusEvolution.dll"
             "TargetName" = "8:"
             "Tag" = "8:"
             "Folder" = "8:_8A0B79FBD7604E30BC502F454092EEF1"
