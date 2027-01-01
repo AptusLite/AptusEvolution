@@ -1,0 +1,14 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Run Aptus Evolution",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build",
+            "program": "${workspaceFolder}/AptusEvolution/bin/Debug/net10.0-windows/AptusEvolution.dll",
+            "cwd": "${workspaceFolder}/AptusEvolution",
+            "console": "internalConsole"
+        }
+    ]
+}

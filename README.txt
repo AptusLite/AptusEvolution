@@ -22,6 +22,10 @@ Please See video of Aptus Evolution:
 https://youtu.be/2Yu4BVcjoro
 
 For Developers:
+ - To build and run in VS Code (Windows only):
+    1. Install the .NET 10 SDK (https://dotnet.microsoft.com/download/dotnet/10.0) and Microsoft's C# extension for VS Code
+    2. Open this folder (the one containing README.txt) in VS Code
+    3. Press F5 to build and run
  - AptusEvolution proj contains the source code
  - AptusEvolutionInstaller proj contains the installation code
  
