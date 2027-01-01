@@ -40,9 +40,6 @@ namespace Evolution.Replicator
         //Maxium speed that an organism can travel
         public const short MAX_SPEED = 3;
 
-        //Used for Random number between 1 and 100
-        private static Random s_rand = new Random(Guid.NewGuid().GetHashCode());
-
         //An organism is comprised of cell groups, factoring in symmetry
         private IList<CellGroup> m_cellGroups = new List<CellGroup>();
 
@@ -251,13 +248,9 @@ namespace Evolution.Replicator
             Parent = null;
         }
 
-        //Random is not thread safe, thus the requirement for this method
         private static int NextRandomNumber(int min, int max)
         {
-            lock (s_rand)
-            {
-                return s_rand.Next(min, max);
-            }
+            return Chance.Next(min, max);
         }
 
         /// <summary>

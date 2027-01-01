@@ -14,6 +14,7 @@
 //   You should have received a copy of the GNU General Public License
 //   along with this program. If not, see<https://www.gnu.org/licenses/>.
 
+using Evolution.World;
 using System;
 
 namespace Evolution.Replicator
@@ -25,9 +26,6 @@ namespace Evolution.Replicator
         public PositionOnCell m_position;
         public PositionOnCell m_currentPositionOnCell;
 
-        //Used for random number generation
-        private static Random s_rand = new Random(Guid.NewGuid().GetHashCode());
-
         public Propulsion(Propulsion propulsion)
         {
             PropulsionPositionOnCell = propulsion.PropulsionPositionOnCell;
@@ -38,13 +36,9 @@ namespace Evolution.Replicator
             m_position = position;
         }
 
-        //Random is not thread safe, thus the requirement for this method
         private static int NextRandomNumber(int min, int max)
         {
-            lock (s_rand)
-            {
-                return s_rand.Next(min, max);
-            }
+            return Chance.Next(min, max);
         }
 
         public PositionOnCell PropulsionPositionOnCell

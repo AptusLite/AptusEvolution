@@ -209,7 +209,6 @@ namespace Evolution
             PauseContent = "Pause";
             State = STATE.RESET;
             IsExtinct = false;
-            SimulationEnvironment.AllowFoodDrop = false;
             EnableDisableBtnsBasedOnState(State);
             StopTheme();
             System.GC.Collect(); //Since reset, good opportunity to force garbage collection
@@ -220,7 +219,6 @@ namespace Evolution
             if(State == STATE.RUNNING)
             {
                 State = STATE.PAUSED;
-                SimulationEnvironment.AllowFoodDrop = false;
                 PauseContent = "Resume";
                 StopTheme();
                 System.GC.Collect(); //Since paused, good opportunity to force garbage collection
@@ -228,7 +226,6 @@ namespace Evolution
             else if(State == STATE.PAUSED)
             {
                 PauseContent = "Pause";
-                SimulationEnvironment.AllowFoodDrop = true;
                 State = STATE.RUNNING;
                 PlayTheme();
             }
@@ -310,8 +307,6 @@ namespace Evolution
             {
                 SimulationEnvironment = new World.Environment();
                 SimulationEnvironment.PopulateDefaultNumbersOfOrganismsAndFoodAtStart();
-                CancellationTokenSource cancellationToken = new CancellationTokenSource();
-                _ = Task.Run(() => SimulationEnvironment.FreeFallFood(cancellationToken)); //Discard the await with the _ = syntax
                 DateTime dt;
                 SetupStopWatchForFPSCount();
 
@@ -369,7 +364,7 @@ namespace Evolution
 
                     RunningFPSCounter++; //Increment FPS value
                 }
-                ResetOrExtinctionHasOccured(cancellationToken);
+                ResetOrExtinctionHasOccured();
             }
             catch(Exception ex)
             {
@@ -390,10 +385,8 @@ namespace Evolution
         /// <summary>
         /// When an extinction or stopped 'reset' event has occured; then tidy up in order to allow for a new 'start' event to occur. 
         /// </summary>
-        /// <param name="cancellationToken"></param>
-        private void ResetOrExtinctionHasOccured(CancellationTokenSource cancellationToken)
+        private void ResetOrExtinctionHasOccured()
         {
-            cancellationToken.Cancel();
             SimulationEnvironment.ClearEverything();
             m_itemViewMap.Clear();
             ClearCanvasUIThread.Invoke();

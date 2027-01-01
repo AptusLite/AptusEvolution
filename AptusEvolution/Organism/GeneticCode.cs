@@ -15,6 +15,7 @@
 //   along with this program. If not, see<https://www.gnu.org/licenses/>.
 
 using Evolution.Replicator;
+using Evolution.World;
 using System;
 using System.Diagnostics;
 using System.Linq;
@@ -30,9 +31,6 @@ namespace Evolution
 
         //Maxium speed that an organism can travel
         public const short MAX_SPEED = 3;
-
-        //Used for Random number
-        private static readonly Random s_rand = new Random(Guid.NewGuid().GetHashCode());
 
         //Contains the GeneticCode 
         public string GeneticCodeStr { get; set; } = String.Empty;
@@ -53,13 +51,9 @@ namespace Evolution
             GeneticCodeStr = parent.m_geneticCode.GeneticCodeStr;
         }
 
-        //Random is not thread safe, thus the requirement for this method
         private static int NextRandomNumber(int min, int max)
         {
-            lock (s_rand)
-            {
-                return s_rand.Next(min, max);
-            }
+            return Chance.Next(min, max);
         }
 
         public static string MutateGeneticCode(Organism parent)

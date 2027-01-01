@@ -21,7 +21,6 @@ using System.Configuration;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
-using System.Threading.Tasks;
 using Evolution.MathGame;
 using Evolution.Replicator;
 
@@ -38,9 +37,6 @@ namespace Evolution.World
         public static int DefaultOrganismAmtAtStart { get; set; } = Convert.ToInt16(ConfigurationManager.AppSettings["OrangismAmtWhenRun"]);
         public static int DefaultFoodAmtAtStart { get; set; } = Convert.ToInt16(ConfigurationManager.AppSettings["FoodAmtWhenRun"]);
 
-        //Used for random number generation
-        private static Random s_rand = new Random(Guid.NewGuid().GetHashCode());
-
         //organism
         private volatile IDictionary<Guid, Organism> m_organisms = new Dictionary<Guid, Organism>(1000);
         private volatile IList<Guid> m_organismRemoved = new List<Guid>();
@@ -54,15 +50,23 @@ namespace Evolution.World
         private readonly PriorityQueue<Food, long> m_foodExpiryQueue = new PriorityQueue<Food, long>();             //food in the order it expires, by step
         private long m_currentStep = 0;                                                                             //steps taken so far, guarded by FoodLock2
         public static readonly object FoodLock2 = new object();
-        private volatile static bool m_AllowFoodDrop = true;
-        private const int MAX_STEPS_COUNTER_BEFORE_FOOD_DROP = 100;
-        private volatile int m_stepsCounterBeforeFoodDrop = 0;
-        private readonly AutoResetEvent m_foodDropDue = new AutoResetEvent(false); //Signalled once enough steps have occurred for the next food drop
+        private const int STEPS_BETWEEN_FOOD_DROPS = 100;
         
         //Use for checkout collision between organisms
         private volatile IDictionary<string, IList<Guid>> cellPositionToOrganism = new Dictionary<string, IList<Guid>>();
 
-        public Environment() {}
+        /// <summary>
+        /// The seed of this run. The same seed, with the same settings, gives the same history.
+        /// </summary>
+        public int Seed { get; }
+
+        public Environment() : this(Random.Shared.Next()) {}
+
+        public Environment(int seed)
+        {
+            Seed = seed;
+            Chance.Restart(seed);
+        }
 
         public void ClearEverything()
         {
@@ -139,48 +143,11 @@ namespace Evolution.World
             }
         }
 
-        public void FreeFallFood(CancellationTokenSource cancellationToken)
+        private void DropFood()
         {
-            AllowFoodDrop = true;
-            WaitHandle[] foodDropSignals = { m_foodDropDue, cancellationToken.Token.WaitHandle };
-            void action()
+            for (int foodNo = 0; foodNo < FoodRate; foodNo++)
             {
-                Food food = new Food(GenerateRandomStartPosition());
-                lock (FoodLock2)
-                {
-                    AddFood(food);
-                }
-            }
-            while (true)
-            {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    AllowFoodDrop = false;
-                    return;
-                }
-                if (!m_AllowFoodDrop)
-                {
-                    cancellationToken.Token.WaitHandle.WaitOne(200);
-                    continue;
-                }
-                    
-                Task[] tasks = new Task[FoodRate];
-                lock (FoodLock2)
-                {
-                    for (int foodNo = 0; foodNo < FoodRate; foodNo++)
-                    {
-                        tasks[foodNo] = Task.Run(() => action());
-                    }
-                }
-                Task.WaitAll(tasks);
-
-                //Only drop food after set amount of steps have occured (this enables fast forwarding to still drop food proportionally to steps taken
-                while((m_stepsCounterBeforeFoodDrop < MAX_STEPS_COUNTER_BEFORE_FOOD_DROP) && !cancellationToken.IsCancellationRequested)
-                {
-                    WaitHandle.WaitAny(foodDropSignals); //Sleep until signalled, rather than using a whole CPU core to wait
-                }
-                //Take off only the steps this drop was for, as more may have been taken during the last drop, especially in fast forward
-                Interlocked.Add(ref m_stepsCounterBeforeFoodDrop, -MAX_STEPS_COUNTER_BEFORE_FOOD_DROP);
+                AddFood(new Food(GenerateRandomStartPosition()));
             }
         }
 
@@ -221,40 +188,9 @@ namespace Evolution.World
             }
         }
 
-        public bool AllowFoodDrop
-        {
-            get
-            {
-                return m_AllowFoodDrop;
-            }
-            set
-            {
-                m_AllowFoodDrop = value;
-            }
-        }
-
-        public int AllOrganismsStepCompleted
-        {
-            get
-            {
-                return m_stepsCounterBeforeFoodDrop;
-            }
-            set
-            {
-                if (Interlocked.Increment(ref m_stepsCounterBeforeFoodDrop) >= MAX_STEPS_COUNTER_BEFORE_FOOD_DROP)
-                {
-                    m_foodDropDue.Set();
-                }
-            }
-        }
-
-        //Random is not thread safe, thus the requirement for this method
         private static int NextRandomNumber(int min, int max)
         {
-            lock(s_rand)
-            {
-                return s_rand.Next(min, max);
-            }
+            return Chance.Next(min, max);
         }
 
         private Position GenerateRandomStartPosition()
@@ -424,22 +360,23 @@ namespace Evolution.World
             }
 
             //Perform all the steps
-            var tasks = new List<Task>(Organisms.Count);
+            //One at a time and in order, as doing them at once gives a different history each time
+            if (m_currentStep % STEPS_BETWEEN_FOOD_DROPS == 0)
+            {
+                DropFood();
+            }
             foreach (Organism organism in Organisms)
             {
-                tasks.Add(Task.Run(() => action(organism)));
+                action(organism);
             }
-            Task.WaitAll(tasks.ToArray());
 
             //Now check if collisions have occured.
             if(LIFE_FORM_COLLISION_DETECTION)
             {
-                tasks = new List<Task>(Organisms.Count);
                 foreach (Organism organism in Organisms)
                 {
-                    tasks.Add(Task.Run(() => checkCollision(organism)));
+                    checkCollision(organism);
                 }
-                Task.WaitAll(tasks.ToArray());
 
                 lock (OrganismLock)
                 {
@@ -451,8 +388,7 @@ namespace Evolution.World
                 }
             }
             ExpireFood();
-            AllOrganismsStepCompleted++;
-            }
+        }
 
         /// <summary>
         /// Determine if the organism has eaten any food (i.e. a single cell's position of the organism has come into contact with a food's position, when position is equal)
