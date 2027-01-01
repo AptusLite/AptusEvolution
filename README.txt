@@ -7,7 +7,7 @@ The Aptus evolution program shows a process of evolution via natural selection.
 
 It is governed by the following rules, and these rules only: 
 	# Light falls from the top of the world, and fades with depth. Leaves take it, and shade whatever is below them
-	# Food 'red' falls randomly and slowly sinks. Each item gives 4 energy points to the organism that eats it
+	# Food 'red' is what the dead leave behind, and slowly sinks. None falls from above unless you raise the Food Rate. Each item gives 4 energy points to the organism that eats it
 	# Life begins as ten identical single leaves. Everything else has to evolve
 	# Organisms grow from a genetic code, which places six types of cell:
 	## Leaf 'green' makes energy from light
@@ -17,11 +17,14 @@ It is governed by the following rules, and these rules only:
 	## A mouth that touches a spike of its own body catches what the spike destroys
 	## Shell 'grey' cannot be harmed, but is heavy
 	## Eye 'pink' sees what is nearby
+	# The code can name a part and use it many times. M>1>1,TvS is a mouth with two copies of a tail and spike. Changing a part changes every copy
+	# A child is born with the first two cells of its code, and grows the rest as it can afford them
 	# The code also lists reactions, such as S-F+ : get away from spikes (S-), and if there are none, go to food (F+). They only matter to those that can see and move
 	# Every cell costs energy to grow and to keep alive. Large bodies need a little less for each cell, and live longer
-	# An organism with twice the energy that its body cost to grow replicates, and its child starts nearby
+	# A fully grown organism replicates once it has twice the energy that a newborn costs to grow, and its child starts nearby
 	# At first, 1 in 5 births has a mutation: one small change to the body, behaviour or reactions. This rate also evolves
 	# Wounded organisms can heal. A parent and its child do not harm each other
+	# Nothing can harm an organism more than twice its own size
 	# Organisms die when they run out of energy or cells, or of old age. Their cells become food, holding any energy they had stored
 
 Nothing in the program describes a plant, a scavenger, a grazer or a hunter, or tells anything to chase or flee. The counts on screen only report where each organism gets its energy.
